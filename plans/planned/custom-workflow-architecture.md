@@ -1,6 +1,6 @@
 # Custom workflows: reconciled architecture proposal
 
-Status: paused at the user's request on 28 November 2026 after W3 verification. W1, W2 and W3 are implemented and accepted by the parent within their stage contracts. W4 setup/recovery, integrated implementation reviews and the final report remain pending, so the feature is incomplete. No service restart, deployment, push or merge occurred. Execution evidence and the resume boundary are recorded below.
+Status: resumed at the user's request after the W3 pause. W1, W2 and W3 are implemented and accepted by the parent within their stage contracts. W4 setup/recovery is starting; integrated implementation reviews and the final report remain pending, so the feature is incomplete. No service restart, deployment, push or merge occurred. Execution evidence and the resume boundary are recorded below.
 
 ## Outcome and scope
 
@@ -300,14 +300,14 @@ The parent verified legacy index.html, start.sh, the service example and generat
 
 ## Pause and resume boundary
 
-The user instructed: "when the step is finished, update plans accordingly and stop work". W3 finished, its bounded parent verification is complete, and work is now stopped. No W4 worker or new reviewer was launched.
+The user instructed: "when the step is finished, update plans accordingly and stop work". W3 finished, its bounded parent verification completed, and work stopped at commit `83bcf0b`. No W4 worker or new reviewer was launched during that pause. The user subsequently instructed "continue where you left off", resuming the remaining implementation and acceptance work with the previously selected Sol workers.
 
 | Stage | Current state |
 | --- | --- |
 | W1 Pack foundation | Implemented and parent-accepted, `6281fe9`. |
 | W2 Shared reference renderer/export | Implemented and parent-accepted, `a0faa85`, with the documented test runner retargeted afterward. |
 | W3 Live evidence/API | Implemented and parent-accepted, `fa2c75b`; source-only, not deployed. |
-| W4 Agent setup/recovery | Not started. |
+| W4 Agent setup/recovery | Starting after the user's resume instruction. |
 | Integrated reviews, final report and feature acceptance | Not started; full feature remains incomplete. |
 
-Resume only after a new user instruction. The next implementation stage is W4: immutable activation/configuration and registry, rollback, generated reporting instructions, validate/configure/doctor/export CLI, setup/capability documentation and recovery tests. Reuse the fixed Catalog/StateSampler binding interfaces and assemble/export functions; do not introduce another renderer or infer runtime roles. W4 must validate the full live-page size as well as reference export, and keep configuration reads after Landlock while CLI writes remain separate. Then run integrated acceptance checks, the required implementation reviews and the final report. Existing README promises about setup and schema remain migration work for W4. Service restart, retirement of the old running-process asset, installation, push and merge still require their own authorization.
+The resumed implementation stage is W4: immutable activation/configuration and registry, rollback, generated reporting instructions, validate/configure/doctor/export CLI, setup/capability documentation and recovery tests. Reuse the fixed Catalog/StateSampler binding interfaces and assemble/export functions; do not introduce another renderer or infer runtime roles. W4 must validate the full live-page size as well as reference export, and keep configuration reads after Landlock while CLI writes remain separate. Then run integrated acceptance checks, the required implementation reviews and the final report. Existing README promises about setup and schema remain migration work for W4. Service restart, retirement of the old running-process asset, installation, push and merge still require their own authorization.
