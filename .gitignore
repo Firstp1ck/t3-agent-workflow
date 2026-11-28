@@ -1,0 +1,34 @@
+# Only the reviewed application and reference files are published.
+/*
+!/.gitignore
+!/README.md
+!/agent-workflow.html
+!/t3-workflow-monitor/
+/t3-workflow-monitor/*
+!/t3-workflow-monitor/README.md
+!/t3-workflow-monitor/start.sh
+!/t3-workflow-monitor/monitor.py
+!/t3-workflow-monitor/index.html
+!/t3-workflow-monitor/t3-workflow-monitor.service.example
+!/t3-workflow-monitor/tests/
+/t3-workflow-monitor/tests/*
+!/t3-workflow-monitor/tests/test_*.py
+!/t3-workflow-monitor/tests/verify_*.py
+
+# Active project plans remain visible; completed plans stay local.
+!/plans/
+/plans/*
+!/plans/planned/
+!/plans/planned/**
+plans/archive/
+handoffs/
+.runtime/
+__pycache__/
+*.pyc
+.env
+.env.*
+*.pem
+*.key
+credentials.json
+service-account.json
+secrets/

@@ -1,0 +1,44 @@
+# T3 agent workflow
+
+A workflow reference for agents and subagents, plus a read-only live monitor for T3 Code. The standalone guide works offline. The monitor shows agent families, runtime status and workflow progress recorded through plan markers.
+
+## Standalone workflow guide
+
+Download [agent-workflow.html](agent-workflow.html) and open it in a browser. It is one self-contained file with twelve workflow views, clickable guidance, source references and copy/download actions. Use "Choose workflow" to switch roles. Desktop details open beside a step; mobile details use a focused sheet dismissed by swiping down. No agent activity panel or sample sessions are included in the standalone guide.
+
+The public guide uses a purple palette and CSS background. Live monitoring can display the theme and wallpaper from your local T3 installation. No wallpaper or private theme files are bundled. GitHub reference links need internet access when opened.
+
+## Live monitor
+
+Requires Python 3 on Linux with Landlock ABI 3 or newer. The server uses only the Python standard library.
+
+```bash
+./t3-workflow-monitor/start.sh
+```
+
+Open http://127.0.0.1:8876/ in a browser or T3's Browser panel. Stop a foreground launch with Ctrl+C. See the [monitor documentation](t3-workflow-monitor/README.md) for progress markers, limits, checks, optional Hyprland autostart and private Tailscale access.
+
+The monitor can start before T3 Code. It runs independently and retries unavailable data while the page is open. T3 must provide a readable database for live activity; closing T3 can make the data unavailable. The monitor never opens the database for writing.
+
+The current adapter targets T3's V2 projection schema from `0.1.12-nightly.20261121.5038`. This is an internal schema, so later T3 versions may need an adapter update. See the documented limitations before relying on it.
+
+## Checks
+
+Run the backend checks from the repository root:
+
+```bash
+python3 -B -m unittest discover -s t3-workflow-monitor/tests -v
+```
+
+Browser checks also require Chromium and the Python `websockets` package:
+
+```bash
+python3 -B t3-workflow-monitor/tests/verify_ui.py
+python3 -B t3-workflow-monitor/tests/verify_standalone_ui.py
+```
+
+The tests use temporary SQLite databases and scripted API responses. They do not read real T3 sessions. Use your build-resource launcher when your environment requires one.
+
+## Publication scope
+
+Only the application, workflow guide, service example and tests are tracked. Raw environment inventories, session and subagent audits, screenshots, archives, handoffs, completed plans and runtime files stay local. The guide's role workflows and links to their public source repositories are included intentionally.

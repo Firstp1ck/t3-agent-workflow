@@ -1,0 +1,12 @@
+[Unit]
+Description=Read-only T3 agent workflow monitor
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+# Adjust this path to match your clone before installing the unit.
+WorkingDirectory=%h/Github/t3-agent-workflow/t3-workflow-monitor
+ExecStart=/usr/bin/python3 -B %h/Github/t3-agent-workflow/t3-workflow-monitor/monitor.py
+Restart=on-failure
+RestartSec=5
