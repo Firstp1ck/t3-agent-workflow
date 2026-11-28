@@ -333,3 +333,7 @@ Sol S-R1 found two normal-path CSS defects; both accepted. S1: selection specifi
 Parent reran 51 reference-browser checks, 40 live-browser checks and eight assembly tests successfully. Checked screenshots include Firstpick phase styling, red selected desktop guidance and mobile blocked guidance. The backend run after A1 and before these style changes passed 184 tests (68.016 s). Sol's final R2 must verify only S1/S2 corrections, generated-reference consistency and their regressions. Astra A1/A2 remain closed by its independent R2.
 
 Unrelated working-tree additions to README, ignore rules and simplified-reference assets appeared during acceptance. Parent preserved them and stages only owned feature/fix/plan paths; they are outside this implementation review scope.
+
+## Final implementation checks
+
+At application candidate `dd23f22`, the parent reran the complete backend suite after both CLI and CSS corrections: **184/184 passed in 70.858 s**. All **51 reference-browser**, **40 live-browser**, **9 configured-browser** and **8 focused assembly** checks passed against these application contents. Browser fixtures exercised actual rendered colors, configured SQLite-to-HTTP-to-browser tracking and direct-file exports. All 11 local report links resolve; the report has no executable scripts, and its desktop/mobile layout was checked headlessly without overflow. Astra R2 is clear. Sol R2 remains pending, so final acceptance and plan archival remain open. The live service and private configuration were untouched.
