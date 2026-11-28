@@ -291,9 +291,21 @@ def run_checks(browser,scenario,base,shots,folder):
     update(initial);browser.wait("agentWorkflow.selection==='field-lab@2.1.0/delivery'")
     # Production headers cover the live transport script itself.
     check('production CSP permits actual live controller and no arbitrary markup executes',ev("__violations.length===0 && !window.__pwned && !document.querySelector('#agent-context img')"))
+    stale=copy.deepcopy(initial)
+    stale['connection'].update(status='stale',lastSuccessAt='2001-02-03T04:05:06Z',error='Database busy')
+    update(stale)
+    browser.wait("document.getElementById('connection-status').title.includes('Database busy')")
+    check('server-stale data visibly reports its last successful timestamp alongside the error',ev("document.getElementById('connection-status').textContent.includes('2001-02-03T04:05:06Z') && document.getElementById('connection-status').title.includes('Database busy') && document.getElementById('connection-status').title.includes('2001-02-03T04:05:06Z')"))
     scenario.set({'error':'generic'},500)
-    browser.wait("document.getElementById('connection-status').textContent.startsWith('Stale')")
+    browser.wait("document.getElementById('connection-status').title.includes('HTTP 500')")
     check('HTTP failure retains stale data and selection',ev('liveWorkflow.selected==='+json.dumps(ROOT_ID)+" && document.getElementById('agent-title').textContent.includes('Measurement')"))
+    check('client fetch failure preserves the visible retained-sample timestamp and error',ev("document.getElementById('connection-status').textContent.includes('2001-02-03T04:05:06Z') && document.getElementById('connection-status').title.includes('Monitor returned HTTP 500') && document.getElementById('connection-status').title.includes('2001-02-03T04:05:06Z')"))
+    shot('desktop-stale-timestamp.png')
+    for width in (360,390):
+        browser.viewport(width,844)
+        check(str(width)+'px stale timestamp and error remain visible inside the header',ev("(()=>{const status=document.getElementById('connection-status').getBoundingClientRect(),bar=document.getElementById('monitor-bar').getBoundingClientRect();return document.documentElement.scrollWidth<=innerWidth && status.top>=bar.top && status.bottom<=bar.bottom && status.right<=innerWidth;})()"))
+    shot('mobile-stale-timestamp.png')
+    browser.viewport(1360,940)
     pause();time.sleep(.2)
     count=scenario.requests;time.sleep(1.1)
     check('hidden page stops lazy state polling',scenario.requests==count)
@@ -303,6 +315,9 @@ def run_checks(browser,scenario,base,shots,folder):
     unavailable=copy.deepcopy(initial);unavailable['agents']=[];unavailable['connection']['status']='unavailable';unavailable['connection']['error']='Database unavailable';update(unavailable)
     browser.wait("document.getElementById('connection-status').textContent==='Unavailable'")
     check('unavailable snapshot clears old facts, child links and diagram instead of showing stale ownership',ev("document.getElementById('agent-title').textContent==='No agents available' && !document.querySelector('#child-agents button') && !document.getElementById('agent-facts-list').children.length && agentWorkflow.selection===null"))
+    scenario.set({'error':'generic'},503);resume()
+    browser.wait("document.getElementById('connection-status').title.includes('HTTP 503')")
+    check('fetch failure after unavailable cleared prior data remains Unavailable',ev("document.getElementById('connection-status').textContent.startsWith('Unavailable') && agentWorkflow.selection===null"))
     update(initial);browser.wait('liveWorkflow.selected==='+json.dumps(ROOT_ID))
 
     # Tampered identity has no valid source grammar, and cannot replace last good state.
@@ -346,6 +361,13 @@ def run_checks(browser,scenario,base,shots,folder):
     # Reload clears all view holds and starts with current binding only.
     scenario.set(unmarked);browser.call('Page.navigate',{'url':base});browser.wait("window.liveWorkflow && document.getElementById('connection-status').textContent==='Live'")
     check('fresh page has no cross-run hold and uses configured reference binding',ev("agentWorkflow.selection==='firstpick@1.0.0/main' && !document.querySelector('[data-progress]')"))
+    never=copy.deepcopy(initial);never['agents']=[]
+    never['connection'].update(status='unavailable',lastSuccessAt=None,error='Database unavailable')
+    scenario.set(never);browser.call('Page.navigate',{'url':base})
+    browser.wait("document.getElementById('connection-status').textContent==='Unavailable'")
+    scenario.set({'error':'generic'},503)
+    browser.wait("document.getElementById('connection-status').title.includes('HTTP 503')")
+    check('fresh page with no successful snapshot remains Unavailable after HTTP failure',ev("document.getElementById('connection-status').textContent.startsWith('Unavailable') && !document.querySelector('.agent-row')"))
     check('no uncaught browser exceptions',not browser.exceptions)
     return results
 

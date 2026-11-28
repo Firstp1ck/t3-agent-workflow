@@ -165,9 +165,12 @@
     renderedAgent=agent.id;renderedRun=agent.runId;
   }
   function render() {
-    const connection=error?(data?'stale':'unavailable'):data?.connection.status || 'connecting';
-    $('connection-status').textContent=({connected:'Live',stale:'Stale',unavailable:'Unavailable',connecting:'Connecting'})[connection]+(error?' · '+error:'');
-    $('connection-status').title=clean(error || data?.connection.error || data?.connection.lastSuccessAt || '');
+    const lastSuccess=clean(data?.connection.lastSuccessAt,40);
+    const retainedSuccess=lastSuccess && data?.connection.status!=='unavailable';
+    const connection=error?(retainedSuccess?'stale':'unavailable'):data?.connection.status || 'connecting';
+    const sampleTime=lastSuccess?'Last success '+lastSuccess:'';
+    $('connection-status').textContent=({connected:'Live',stale:'Stale',unavailable:'Unavailable',connecting:'Connecting'})[connection]+(connection==='stale' && sampleTime?' · '+sampleTime:'')+(error?' · '+error:'');
+    $('connection-status').title=[clean(error || data?.connection.error || ''),sampleTime].filter(Boolean).join(' · ');
     renderSidebar();renderSelected();
   }
   function applySnapshot(snapshot) {

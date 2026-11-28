@@ -1019,5 +1019,3 @@ def propagate_child_activity(agents: list[dict[str, Any]], children_of: dict[str
         if agent["status"] == "finished" and descendant_active(agent["id"]):
             agent["status"] = "ongoing"
             agent["activity"] = agent["activity"] + "; a delegate is still active"
-
-

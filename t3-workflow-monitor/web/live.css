@@ -1,7 +1,7 @@
 body[data-mode="live"] { padding-top:52px; padding-left:264px; }
 #monitor-bar { position:fixed; inset:0 0 auto; height:52px; z-index:20; display:flex; gap:16px; align-items:center; padding:0 20px; background:var(--wf-chrome); border-bottom:1px solid var(--wf-sidebar-border); }
 #monitor-bar strong { font-size:14px; font-weight:500; }
-#connection-status { font-size:12px; color:var(--muted-foreground); margin-left:auto; }
+#connection-status { line-height:1.2; min-width:0; overflow-wrap:anywhere; font-size:12px; color:var(--muted-foreground); margin-left:auto; }
 #agent-sidebar { position:fixed; inset:52px auto 0 0; width:264px; overflow:auto; padding:16px 12px; background:var(--wf-chrome); border-right:1px solid var(--wf-sidebar-border); z-index:15; }
 #live-monitor button { font:inherit; color:inherit; background:transparent; border:1px solid var(--border); border-radius:7px; min-height:44px; padding:8px 10px; cursor:pointer; }
 #live-monitor button:hover { background:var(--wf-row-hover); }
