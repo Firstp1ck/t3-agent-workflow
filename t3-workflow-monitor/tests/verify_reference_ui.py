@@ -85,6 +85,7 @@ def run(folder, screenshots):
         open_page('firstpick')
         check('single HTML opens offline, with neutral nodes and no live activity chrome', ev("location.protocol==='file:' && document.querySelectorAll('.graph-node').length===24 && !document.querySelector('#agent-sidebar,#live-monitor,#monitor-summary,#mode-activity,[data-progress],[data-impact]')"))
         check('portable dark theme has no wallpaper', ev("JSON.parse(document.getElementById('agent-monitor-theme').textContent).background===null && getComputedStyle(document.body,'::before').backgroundImage.includes('gradient')"))
+        check('declared context, execute and verify phases have distinct rendered colors', ev("(()=>{const nodes=['step-1','step-6','step-7'].map(id=>document.querySelector('.node-shape[data-node='+id+']'));const styles=nodes.map(n=>getComputedStyle(n));const root=getComputedStyle(document.documentElement);return styles.every((s,i)=>s.getPropertyValue('--phase-color').trim()===root.getPropertyValue('--chart-'+(i+1)).trim()) && new Set(styles.map(s=>s.fill)).size===3;})()"))
         shot('reference-desktop-main.png')
         check('same-rank side branches stop at the receiving card boundary', ev("(()=>{const path=document.querySelector('.edge[data-from=authorization][data-to=ask]'),box=path.getBBox(),target=document.querySelector('.graph-node[data-node=ask]').getBoundingClientRect(),base=document.getElementById('workflow-diagram').getBoundingClientRect();return box.x>=target.right-base.left && box.height<1;})()"))
         # Compare actual rendered guidance and formatter output with independent
@@ -162,6 +163,16 @@ def run(folder, screenshots):
         check('downloaded HTML reopens offline with exactly one graph', ev("document.querySelectorAll('.graph-node').length===24"))
         ev("agentWorkflow.setEvidence({'step-1':'finished','step-2':'ongoing','step-3':'ongoing','done':'invented'},'blocked')")
         check('explicit parallel evidence overlay is scoped and never inferred from edges', ev("document.querySelectorAll('.node-shape[data-impact=blocked]').length===2 && document.querySelectorAll('.node-shape[data-progress=finished]').length===1 && !document.querySelector('.node-shape[data-node=done]').hasAttribute('data-progress') && document.querySelector('.graph-node[data-node=step-2]').title==='Run blocked; this step was reported active'"))
+        for status, fill, stroke in [('finished','rgb(37, 75, 61)','rgb(109, 185, 145)'),('ongoing','rgb(87, 70, 44)','rgb(213, 173, 102)'),('blocked','rgb(89, 46, 60)','rgb(237, 129, 139)'),('failed','rgb(89, 46, 60)','rgb(237, 129, 139)')]:
+            ev('agentWorkflow.setEvidence('+json.dumps({'step-1':status})+')')
+            ev("agentWorkflow.openNode('step-1')")
+            check('selected '+status+' guidance preserves its rendered progress color', ev("(()=>{const node=document.querySelector('.node-shape[data-node=step-1]');node.style.transition='none';const style=getComputedStyle(node);return node.classList.contains('selected') && style.fill==="+json.dumps(fill)+" && style.stroke==="+json.dumps(stroke)+";})()"))
+            ev('agentWorkflow.close()')
+        for impact in ('blocked','failed'):
+            ev("agentWorkflow.setEvidence({'step-1':'finished','step-2':'ongoing'},"+json.dumps(impact)+")")
+            ev("agentWorkflow.openNode('step-2')")
+            check('selected guidance preserves red '+impact+' run impact', ev("(()=>{const node=document.querySelector('.node-shape[data-node=step-2]');node.style.transition='none';const style=getComputedStyle(node);return node.classList.contains('selected') && style.fill==='rgb(89, 46, 60)' && style.stroke==='rgb(237, 129, 139)';})()"))
+            ev('agentWorkflow.close()')
         ev('agentWorkflow.setEvidence({})')
         check('clearing evidence returns every node to neutral', ev("!document.querySelector('[data-progress],[data-impact]')"))
         ev("agentWorkflow.select('firstpick/missing','Unresolved workflow selection')")
@@ -195,6 +206,8 @@ def run(folder, screenshots):
         for name, count in [('minimal', 3), ('worked', 7)]:
             open_page(name)
             check(name + ' renders its own arbitrary node count', ev("document.querySelectorAll('.graph-node').length") == count)
+            if name == 'minimal':
+                check('unphased nodes keep the neutral phase fallback',ev("(()=>{const node=document.querySelector('.node-shape');return node.classList.contains('phase-neutral') && getComputedStyle(node).getPropertyValue('--phase-color').trim()===getComputedStyle(document.getElementById('agent-workflow')).getPropertyValue('--wf-muted').trim();})()"))
             if name == 'worked':
                 shot('reference-desktop-worked.png')
                 check('automatic DAG joins stay below every input despite shortcuts and default retry cycles', ev("(()=>{const nodes=['root','a','b','join','end'].map(id=>({id,kind:'step',label:id}));const edges=[['root','a'],['root','b'],['a','join'],['b','join'],['join','end'],['root','end'],['end','root']].map(([from,to])=>({from,to}));const g=WorkflowLayout.layoutGraph({entryNode:'root',nodes,edges},900,()=>({w:244,h:58}));return g.geometry.get('end').y>g.geometry.get('join').y && g.geometry.get('join').y>g.geometry.get('a').y && g.geometry.get('a').y===g.geometry.get('b').y;})()"))
