@@ -1,0 +1,289 @@
+# Custom workflows: reconciled architecture proposal
+
+Status: implementation authorized on 28 November 2026. Astra's final architecture pass returned HOLD for two contract corrections. The parent reproduced both issues and applied all four accepted findings below. The parent has cleared the architecture gate on that evidence; no further Astra approval is claimed. Implementation has not yet been integrated or deployed. Execution ownership and acceptance gates are recorded at the end of this plan.
+
+## Outcome and scope
+
+A user can ask their agent to configure this visualizer for their own process without editing application code. The agent creates a validated workflow pack, registers it locally, and supplies reporting instructions to the agents doing the work.
+
+Firstpick's current workflow remains a complete, working example through the same engine as custom workflows. Preserve the main diagram and review branch, eleven role workflows, rich guidance and public references, reusable briefs, copy/checklist actions, child navigation, desktop bubbles, mobile sheets and existing progress markers. Visual and interaction equivalence is required; exact pixel coordinates are not. Do not retain a second Firstpick-specific renderer.
+
+The product has two modes. Reference mode displays a workflow without activity and exports one offline HTML file. Live mode overlays observed state from a supported runtime. The initial live adapter remains T3 on Linux. Portable definitions and browser exports do not imply that every provider, harness or server OS supports live step tracking.
+
+This release excludes a scheduler, workflow enforcement, graphical editor, hosted accounts, marketplace, HTTP event ingestion, MCP server, cross-turn execution history and a plugin framework.
+
+## Shared architecture
+
+| Component | Owns | Boundary |
+| --- | --- | --- |
+| Workflow pack | Graphs, guidance, prompts, references and presentation hints. | Data only; no code, permissions, filesystem reads or remote imports. |
+| Local configuration | Enabled snapshots, active versions, source IDs and effective project/default bindings. | Private by default; never embedded in an export. |
+| Configuration CLI | Validation, activation, immutable snapshots, generated reporting instructions and rollback. | The only configuration writer. |
+| Catalog loader | Read-only validation of activated content and a fixed catalog for this server process. | Does not write a digest ledger or discover checkouts. |
+| Runtime adapter | Normalized current-run observations and source provenance. | Does not select diagrams from titles or prompts. |
+| Evidence resolver | Strict marker resolution, conflicts, diagnostics and run-impact attribution. | Does not infer completed nodes or execute edges. |
+| Shared renderer | Graph drawing, reference selection, status display, details and copy actions. | No SQL or provider storage knowledge. |
+| Page assembler | Build the live page and offline file from shared CSS, JS and structured content. | Standard-library Python; no JavaScript toolchain for a clone or packaged installation. |
+
+Adapters supply observations; the catalog supplies definitions; the resolver relates them; the browser displays the result. Reference mode uses the catalog without observations. Keep these as cohesive modules in this repository, not independently deployed services.
+
+## Pack contract and full example preservation
+
+Use JSON for authoring. Publish a versioned JSON Schema for editor/agent help. The standard-library Python validator is authoritative for supported fields, graph semantics and activation. Check the authoring schema and Python structural validation against the same accepted/rejected fixtures using a pinned development-only schema validator. Schema checks do not replace graph-semantic validation. Do not implement a general JSON Schema interpreter or an independent JavaScript pack validator.
+
+A pack contains `schemaVersion`, `id`, `version`, `title`, optional `suggestedBindings`, and `workflows`. Suggested bindings are inert until the CLI copies selected suggestions into local configuration. They never compete with effective local bindings at runtime.
+
+A workflow contains:
+
+| Field | Meaning |
+| --- | --- |
+| `id`, `title`, `description`, `entryNode` | Identity and reference-view introduction. |
+| `starterBrief` | Copyable task/assignment brief. |
+| `guides` | Shared guides keyed by stable guide ID. |
+| `nodes`, `edges` | The actual graph, without any fixed number of role steps. |
+| `phases` | Labeled groups using an allowlisted theme color token. |
+| `panels` | Titled structured blocks for permission notes, evidence and other explanatory material. |
+| `references` | Public source links and typed internal workflow references. |
+| `checklistSections` | Ordered headings, optional introduction text and guide IDs for export without repeating shared guides for every decision node. |
+
+A node has `id`, `kind`, `label`, optional `caption`, `guideId`, `phase`, `delegation` and layout hints. Kinds are `start`, `step`, `decision`, `branch` and `end`. Multiple nodes may share a guide. An edge names `from`, `to`, optional `label`, `compactLabel` and a route hint. Cycles and joins are graph structure, not scheduling instructions. A delegation hint shows child links; it does not launch children or grant fanout.
+
+Guides contain a title, takeaway, checks, output, prompt, optional `displayLabel` and optional `details` blocks. Checklist sections preserve their introduction text, declaration order and guide display labels, including R1 through R7. Compare generated Markdown with the existing routing instructions and labels during extraction. Use a small structured text vocabulary: paragraphs, ordered/unordered lists, route lists, labeled choices, code blocks and reference lists. Inline runs support text, emphasis, inline code and reference IDs. This preserves the current main templates without accepting arbitrary HTML. Limit nesting to three levels. Put policy and source explanations in these blocks rather than hardcoding them into the renderer.
+
+The Python validator rejects duplicate workflow IDs within a pack, duplicate node IDs within a workflow, and duplicate IDs within each guide/reference/phase namespace. Entry nodes, edge endpoints, node guides/phases, checklist guides, inline references, internal workflow references and suggested/effective bindings must refer to existing definitions in their declared scope. Every node must be reachable from the entry node; unreachable nodes are rejected with their IDs. Cycles and joins are allowed, including the worked review-to-prototype retry cycle. Reject dangling edges and duplicate nodes as independent fixtures. Cross-pack bindings and references are checked against the enabled catalog at activation; a standalone draft check reports unresolved external references explicitly rather than pretending to validate the catalog.
+
+A minimal proposed pack is:
+
+```json
+{
+  "schemaVersion": 1,
+  "id": "my-process",
+  "version": "1.0.0",
+  "title": "My delivery process",
+  "suggestedBindings": {"rootDefault": "delivery", "childDefault": null},
+  "workflows": [{
+    "id": "delivery",
+    "title": "Deliver a change",
+    "entryNode": "understand",
+    "starterBrief": "State the outcome, scope and acceptance checks.",
+    "guides": {
+      "understand": {"title": "Understand", "takeaway": "Agree on the result.", "checks": ["Read project instructions."], "output": "Acceptance criteria.", "prompt": "Define the scope and acceptance criteria."},
+      "implement": {"title": "Implement", "takeaway": "Keep the change focused.", "checks": ["Preserve existing work."], "output": "A reviewable change.", "prompt": "Implement the agreed scope."},
+      "verify": {"title": "Verify", "takeaway": "Check the observable result.", "checks": ["Report actual checks and gaps."], "output": "A verified deliverable.", "prompt": "Verify and deliver the requested result."}
+    },
+    "nodes": [
+      {"id": "understand", "kind": "step", "label": "Understand", "guideId": "understand"},
+      {"id": "implement", "kind": "step", "label": "Implement", "guideId": "implement"},
+      {"id": "verify", "kind": "step", "label": "Verify and deliver", "guideId": "verify"}
+    ],
+    "edges": [{"from": "understand", "to": "implement"}, {"from": "implement", "to": "verify"}],
+    "checklistSections": [{"title": "Deliver the change", "guideIds": ["understand", "implement", "verify"]}]
+  }]
+}
+```
+
+The richer optional fields above are part of the contract even though this minimal example does not need them. Extract Firstpick with 12 views, 134 nodes, 15 shared main guides, 88 role guides, all starter briefs, the three main checklist sections, all guidance/reference content and delegation hints. The baseline includes 82 literal GitHub href anchors in each existing HTML file, plus 36 role-reference entries in its embedded JSON. Preserve the reference sets as well as counts; repeated links are not distinct sources.
+
+## Responsive graphs
+
+Keep the existing SVG/HTML approach. Automatic layout is the default. Optional hints use a logical `rank` and a relative `column` from 0 to 1; edge route hints are `direct`, `side-left`, `side-right` and `merge`. The renderer computes positions from the current graph viewport. Do not require users to calculate desktop pixel coordinates or provide executable layout functions.
+
+The extracted Firstpick graph uses those same declarative hints. Phase labels, shortened edge labels and shared join routes come from data. On narrow screens, a wide custom graph can scroll inside its own diagram viewport. The page itself must not overflow; text remains readable and touch targets are at least 44 px. Desktop bubbles are clamped to the visible graph viewport. Mobile keeps focused sheets, scrollable content, swipe dismissal, Close and Escape.
+
+Prefer a small built-in layout based on the existing renderer, but do not assume a new hand-written algorithm covers the supported graphs. Before selecting the implementation, test Firstpick and an independent process with long labels, a branch, three parallel steps, a join and a retry edge. A bundled pinned layout dependency is an option only if the simpler approach fails these checks. Either choice must remain offline and fit the assembled-page budget.
+
+## Stable identity and activated snapshots
+
+Keep provider, optional runtime role, workflow identity and parent/child lineage separate.
+
+New markers normally use stable IDs:
+
+```text
+[workflow:my-process/delivery/implement] Implement input checks
+```
+
+Optional exact version pinning is available:
+
+```text
+[workflow:my-process@1.0.0/delivery/implement] Implement input checks
+```
+
+Pack/workflow/node IDs match `[a-z][a-z0-9-]{0,31}`. Versions are three decimal components, each one to five digits with no leading zero except `0`. Reject a marker longer than 128 ASCII characters. Legacy two-component markers retain their current grammar, including `Explore`, through an explicit Firstpick alias table. Map legacy `Explore` explicitly to the lowercase `explore` workflow while preserving its displayed label. Legacy markers never address a custom pack accidentally.
+
+An unversioned marker tracks the configured active version of that pack. A pinned marker resolves only the named enabled version. This is an intentional trade-off: unversioned markers avoid rewriting agent instructions after compatible edits; pins provide exact-version attribution. Stable node IDs must keep their meaning. A changed meaning needs a new ID, not reuse of an old ID for a different step.
+
+Activation is immutable, while drafts can change freely. The CLI copies the validated pack into a content-addressed snapshot, records `(packId, version, digest)` in configuration, and rejects different content under an already registered version. A compatible wording/link edit gets a patch version; the agent can perform that manifest change without rewriting unversioned marker instructions. Removed/renamed workflow or node IDs require a major version and an explicit migration warning. The compatibility check compares with the previously active snapshot. Semantic reuse of an ID cannot be proven automatically; the setup diff must make label/meaning changes reviewable.
+
+Only one version per pack is the unversioned active target. Additional enabled versions support explicit pins. The version/digest registry is part of CLI-owned configuration and retains every activated identity even after disabling a version or rolling back. Rollback restores previous effective bindings and enabled snapshots while retaining that registry, so an old version name cannot be reused with different bytes. The server reads snapshots and verifies hashes; it never writes the ledger. A new draft does not change a running catalog. Old snapshots keep rollback reproducible; garbage collection is outside this release.
+
+## Strict resolution and honest evidence
+
+Carry `planAvailability` across the adapter boundary as `absent`, `inspected` or `unreadable`. `absent` means no current-run plan row; an explicitly empty valid steps array is `inspected`. An oversized payload, malformed JSON, invalid steps shape, or an uninspectable step is `unreadable`. Never use an older plan or partially inspected steps as replacement evidence. Preserve the bounded source-read limit. An unreadable plan resolves to `none` with a bounded `plan-unreadable` diagnostic, clears all progress, and suppresses both configured defaults and held diagrams. Only absent or fully inspected plans can proceed to marker/default resolution.
+
+Parse marker tokens before catalog lookup. Even an unknown or malformed marker is evidence of an attempted explicit selection, not permission to fall back silently.
+
+1. If any `[workflow:` token is malformed, return `invalid-marker` with no progress or default diagram.
+2. Mixing legacy and new marker formats in one run returns `ambiguous-marker`. Multiple distinct targets, including unavailable targets, do the same. A step with multiple markers is also ambiguous. Compare the syntactic pack/version/workflow tuple before lookup: mixing pinned and unpinned targets is ambiguous even if they currently resolve to the same version. No conflicting target is discarded before this check.
+3. A single target missing from the enabled catalog returns `unresolved-marker` and a bounded requested reference. Do not display the root/child default instead.
+4. A known target returns `explicit-marker`. Unknown node IDs produce diagnostics and are omitted; valid non-conflicting nodes can still show evidence. Duplicate conflicting states for a known node leave that node neutral.
+5. Only an absent or successfully inspected plan with no marker attempts can use an explicit local binding or default reference guide, otherwise `none`. Defaults never supply colors.
+
+The UI has explicit invalid/ambiguous/unresolved/none states. Keep agent facts, blocking reasons and child navigation usable while hiding the unresolved diagram. Diagnostics use bounded codes and identifiers, not copied prompt text.
+
+Use one plan entry per node ID and update it in place, including retries. Each new run reports the full relevant plan again. Plans and colors never carry across runs. Edges, agent completion and elapsed time do not imply progress.
+
+The resolver preserves `reportedProgress`. A current-run blocked/failed lifecycle adds a separate `runImpact` overlay scoped to that agent's reported ongoing nodes. The UI shows those cards red with wording such as "Run blocked; this step was reported active". It does not assert that every parallel task individually failed. Completed/pending/unknown nodes and other agents are unaffected. This reconciles the red status requirement with the absence of a runtime-to-plan-node causal link.
+
+Current positions are plural: derive all ongoing/blocked/failed node IDs from the reported map in workflow declaration order. Show a locate action for each. Do not repeat these IDs or step labels in the wire payload. A completed turn does not complete the workflow; pending nodes remain neutral. Interrupted/cancelled or otherwise unrecognized lifecycles do not manufacture failed steps; distinguish their runtime badge from the last reported plan state.
+
+On a new run without markers, clear colors immediately. For the same currently selected agent, the client may keep its last explicitly selected diagram as an uncolored reference with "Waiting for current-run markers". Keep an open guidance bubble usable. This is temporary view state, not cross-turn evidence. A new explicit marker target, different agent, catalog change or missing definition ends that hold. A fresh page with no prior selection uses configured defaults. Unresolved explicit markers always take precedence over a held diagram.
+
+## T3 observations and project bindings
+
+The adapter emits `sourceId`, opaque raw agent identity, `parentId`, `lineageKind`, opaque project ID, run ID, provider/model, current lifecycle/reason, `planAvailability` and structured plan observations. Preserve `lineageKind` separately from visible ancestry: an active orphan subagent can have `parentId: null` while remaining a subagent for default selection. Forks are independent roots even when forked from a child.
+
+In the initial T3 adapter, `runtimeRole` is null and independent role binding is unsupported. The current role comes from workflow markers, not a verified runtime role source. Display the resolved workflow title; the Firstpick alias table preserves existing role labels. Agents map their assignment roles to marker instructions in their briefs. Do not infer runtime roles from titles or provider names or silently generate inert role bindings.
+
+Effective bindings belong only to local configuration. A source can have root/child defaults, and project overrides are keyed by `(sourceId, projectId)`, using opaque IDs already read by T3. Never match a project title, process working directory or filesystem prefix. A project pack is active only after explicit CLI registration; no workspace crawling or `workspace_root` export is needed. Subagents inherit their observed project key, not the parent's current workflow.
+
+Configuration precedence is CLI-selected configuration file over the normal user configuration path. Within that file, a per-project entry wins over source defaults, then the bundled compatibility defaults. A missing binding field inherits; explicit null disables that default. An explicit marker overrides all bindings, subject to the strict failure rules above. A project override can explicitly disable the bundled guide.
+
+Keep the selected run's own lifecycle and pending requests separate from family activity propagation. Derive runImpact only from that run's failure or its own scoped blocking request, never from an active or failed child, or a parent family badge. Keep T3's read-only SQLite access, Landlock restriction, bounded lazy shared sampling, child-title privacy, sanitized errors and HTTP/Tailscale boundaries. `doctor` distinguishes runtime connectivity, observable structured plans, reported plan-status vocabulary and actual live marker verification. Provider capability values can be tested, observed or unknown; do not invent a universal status vocabulary. No transcripts, prompts or child results are needed.
+
+## State, page assembly and transport bounds
+
+Keep `/api/state`, advancing its payload to schema version 2 with the updated page. There is no extra v1 route/window: the only identified old consumer is an already-open bundled page, which safely rejects a new schema until reload. Preserve persisted marker aliases and existing launch/service paths. Document this reload requirement explicitly.
+
+Assemble the live page in memory from shared sources and the validated fixed catalog. Embed the catalog and its revision in the page; state responses carry that revision. On mismatch after restart, stop applying progress and show "Workflow definitions changed; reload this page". A reload gets the matching catalog. Do not add a dynamic catalog refresh protocol, automatic reload loop or general static-file route.
+
+The schema-v2 record includes the following fields, in addition to the existing bounded lifecycle/display fields:
+
+```json
+{
+  "id": "t3-local:thread:thread-42",
+  "parentId": null,
+  "lineageKind": "subagent",
+  "projectId": "project-7",
+  "runId": "run-8",
+  "runtimeRole": null,
+  "workflow": {
+    "resolution": "explicit-marker",
+    "requestedRef": "my-process/delivery",
+    "resolvedRef": "my-process@1.0.0/delivery"
+  },
+  "reportedProgress": {"understand": "finished", "implement": "ongoing"},
+  "runImpact": null,
+  "diagnostics": []
+}
+```
+
+The catalog owns definition digests, avoiding a repeated hash per agent. `resolution` is one of `explicit-marker`, `reference-binding`, `none`, `invalid-marker`, `ambiguous-marker`, `unresolved-marker`. `runImpact` is null, `blocked` or `failed`, with the current-run meaning above. Diagnostics have stable codes and bounded arguments. Source IDs must match `[a-z][a-z0-9-]{0,31}` at registration and loading; colons are forbidden in them. `sourceId` is recovered from the first ID segment; project and run IDs are source-scoped. Raw IDs can contain colons: only the first two separators delimit source and identity kind. Identity fixtures reject source `lab:thread:b` while accepting source `lab` with raw thread ID `b:thread:c`.
+
+Initial budgets, to be enforced and independently tested:
+
+- Pack: at most 1 MiB UTF-8 JSON; 32 workflows; 256 nodes and 1,024 edges per workflow.
+- Enabled catalog: at most 16 pack versions and 3 MiB normalized JSON. A valid enabled configuration must also assemble into the existing 6 MiB page limit after safe escaping. Individual valid packs do not guarantee that every combination fits; activation checks the aggregate.
+- IDs: source ID matches the delimiter-free grammar above, at most 32 ASCII characters; opaque raw runtime ID is at most 200 Unicode code points. `source:subagent:raw` is at most 242 code points and 442 UTF-16 code units. Python and JavaScript enforce the same complete bounds.
+- State: retain 400-agent and 80-root selection limits and the 16 MiB UTF-8 response ceiling. Each agent record has a 32 KiB serialized ceiling; the envelope is at most 512 KiB. Together they fit below a 14 MiB state target, leaving transport headroom.
+- Preserve all valid node progress within that record budget. Do not duplicate current-node lists. Diagnostics are at most four entries per agent with short allowlisted codes and bounded identifier arguments. Task-plan previews remain at most 25 steps of at most 240 characters, shortened further when needed to meet the record byte budget. Mark preview truncation explicitly. Compute evidence from the complete bounded source plan before shortening its preview.
+
+The maximum mandatory identity/progress/diagnostic fields must fit 32 KiB by construction, with an exhaustive serialized-size fixture. Only display previews are trimmed. If that constructor guarantee fails, it is a release blocker, not a reason to silently drop progress. Existing family truncation and source limits remain explicit. Invalid Unicode cannot crash serialization: reject malformed pack strings, reject invalid IDs, and sanitize runtime display text at normalization.
+
+The parent's round-1 probe measured 10,723,907 bytes for the existing worst-case fixture, 18,903,107 bytes with the naive proposed map plus duplicated current-node list, and 15,312,307 bytes after removing that duplicate list alone. These are fixture measurements against current code plus constructed fields, not proof that schema v2 is implemented. The final v2 constructors need their own 400-agent boundary test.
+
+## Agent-led setup and recoverable configuration
+
+Default private configuration is `$XDG_CONFIG_HOME/t3-agent-workflow/config.json`, or `~/.config/t3-agent-workflow/config.json` when XDG is unset. A user can choose another explicit path. Shared drafts can live at `.agent-workflow/pack.json`; local source paths and registrations remain outside the shared pack. Projects are registered by source/project ID, not discovered from the server's checkout.
+
+The proposed CLI is `python3 -B t3-workflow-monitor/cli.py` with these responsibilities:
+
+| Command | Behavior |
+| --- | --- |
+| `validate` | Read-only draft/config validation, compatibility diff and export-size checks. |
+| `configure` | Explicitly activate packs and write selected bindings/configuration; produce deterministic reporting instructions and an exact change summary. |
+| `configure --rollback` | Atomically restore the previous effective configuration and its still-present snapshots, retaining the version/digest registry. Do not overwrite global/project policies. |
+| `doctor` | Read-only capability diagnosis; fixture smoke checks use a separate ephemeral port and disposable data, never the live database or port 8876. |
+| `export` | Write the selected self-contained reference HTML to an explicit output path. |
+
+Serving remains `./t3-workflow-monitor/start.sh` or the existing direct `monitor.py` service entrypoint. Do not add a second `serve` command. These new CLI commands are a proposal, not commands available today.
+
+`configure` takes an exclusive configuration-directory lock. It validates before writing, writes new content-addressed pack/instruction files through temporary files and atomic rename, saves a previous-generation configuration, then atomically replaces the active configuration pointer last. Hash-check existing content-addressed files instead of overwriting them. An interruption leaves the previous or new complete generation usable; extra unreferenced snapshots are harmless. Reject a corrupt previous-generation snapshot rather than pretending rollback succeeded. The read-only server verifies the selected generation and cannot repair it by writing.
+
+The setup agent should:
+
+1. Read the repository setup guide, selected project instructions and user-provided process sources. Do not scan private session history or the entire home directory.
+2. Draft stable workflow/node IDs, map assignment roles to explicit workflow markers in child briefs, and record actual policy rather than inventing a process. Keep the Firstpick example available.
+3. Validate and show the reference preview. Review meaningful graph/identity changes and private references. Register the selected source/project bindings only within the setup authorization.
+4. Generate short reporting instructions: one marker per step, one entry per node updated in place, full plan each run, allowed statuses for the current provider, and reporting instructions included in each child assignment. Add only scoped references to existing project policy files; do not replace them.
+5. Test preview behavior with fixtures separately from live tracking. If a monitor already runs on 8876, reuse it for diagnosis. Explain when configuration requires a checked restart; never kill or replace another process as a port-collision workaround. Autostart, system service installation and remote access remain opt-in.
+6. Return the URL, changed files, rollback command, preview result, runtime connection result and whether real structured-plan markers were verified. A passing fixture is not live verification.
+
+Rollback restores this tool's configuration, not arbitrary agent-instruction edits. The setup agent must separately preserve and report any project-file changes. Instructions remain advisory: the visualizer cannot force a harness to load a file or an agent to follow it.
+
+A future copyable request is:
+
+> Set up this visualizer for this project using my applicable instructions. Keep the Firstpick example working. Create and validate my workflow pack, register its local bindings, and supply the reporting instructions my agents and subagents need. Preserve my policies. Verify preview and runtime capabilities separately. Do not enable autostart or remote access unless I ask.
+
+## Safe sharing and platform limits
+
+Export embeds only the selected pack, shared renderer and portable theme. No sessions, source paths, runtime configuration or local T3 wallpaper are included. Keep one offline HTML file with no fetch/import/CDN requirement. Python safely escapes embedded JSON, including HTML-significant characters and Unicode separators. Add an offline CSP meta tag that prohibits network connections, frames and external code; live HTTP headers remain the authority for the served page.
+
+Validate links in Python and again at the browser rendering boundary. External references use HTTPS; internal references are typed workflow links resolved against the enabled/exported catalog. Reject `javascript:`, `file:`, custom schemes and raw HTML. Copy prompts as text only. Warn before sharing references that appear local/private, including loopback/private IPs and `.ts.net` names; heuristic warnings are not a guarantee that every hostname is public. Show pack origin metadata without leaking its filesystem path to remote clients. Do not automatically fetch links or expose local files through HTTP.
+
+The live process applies Landlock before catalog reads, database opens and HTTP serving. Assembly reads local sources and produces bytes in memory; configuration/export writes happen in the separate CLI. Keep exact-origin Tailscale controls. Live Windows/macOS server support waits for tested equivalent protections. Their browsers can use authorized remote Linux monitors, and reference exports stay portable.
+
+## Repository and migration
+
+Keep the existing entrypoints and test locations. Suggested additions are all under `t3-workflow-monitor/`:
+
+```text
+monitor.py                     existing server/service entrypoint
+start.sh                       existing launcher
+catalog.py, evidence.py        definitions and evidence ownership
+cli.py, assemble.py            setup/export and shared page assembly
+adapters/t3.py                 extracted T3 observation logic
+schemas/workflow-pack.schema.json
+examples/firstpick/pack.json    full working example
+examples/minimal/pack.json      genuinely different small example
+web/                           shared renderer, controllers and styles
+tests/packs/                   valid/invalid and worked graph fixtures
+```
+
+Keep the root `agent-workflow.html` as the generated Firstpick reference download. Preserve the service example's direct monitor.py path and all documented startup flags. Update the ignore allowlist, publication scope and test discovery when adding files. Regeneration checks compare the generated artifact with the tracked artifact; they do not require preserving today's old HTML bytes after an intentional migration.
+
+| Stage | Change | Acceptance evidence |
+| --- | --- | --- |
+| 1 | Specify the rich pack vocabulary and extract Firstpick. | All views, guides, sources, briefs, review branches, checklist grouping and child links survive. No Firstpick-only drawing functions remain in the target renderer. |
+| 2 | Feed the shared renderer from arbitrary pack graphs and assemble both modes. | Firstpick desktop/mobile visual and interaction equivalence; independent branch/parallel/join/retry fixture; export works under `file://`. |
+| 3 | Add strict resolution, plural evidence, orphan lineage and schema-v2 state. | Missing/mixed markers never fall through, role support is honest, parent/child isolation holds, run resets clear colors without unnecessary view changes, and v2 maximum payload/ID bounds pass. |
+| 4 | Deliver validate/configure/rollback/instructions/doctor/export behavior. | A fresh agent configures a different workflow without application edits; repeated setup and interrupted activation preserve recoverability; port-collision smoke tests leave live services alone. |
+| 5 | Publish setup and capability documentation. | Existing startup/services and marker aliases work; tracked exports reproduce; private config is excluded; original runtime/security checks and new cross-contract checks pass. |
+
+One worked acceptance case is: triage, parallel research/prototype/docs, a join, review with a return edge to prototype, then delivery, with research delegated to a child. Check different source/project bindings, a child whose parent is archived, multiple active steps, blocked/failed run overlays, a missing pinned version, a malformed/mixed plan and a new turn with no plan yet. Independently specify expected results before implementing resolver/renderer tests.
+
+Implementation is complex feature work because it changes rendering, state contracts, persisted configuration and migration behavior. Apply the feature workflow before implementation. A layout implementation and development-only schema-validator package/version remain implementation spike decisions; no user-facing process, identity, failure, activation or packaging contract depends on leaving them undefined.
+
+The review provenance, each finding's disposition and exact parent checks are recorded in `handoffs/custom-workflow-review-reconciliation.md`. The original proposal snapshot and both independent round-1 reports are preserved there. Opus's review was recovered before a quota failure. Neon's round-two attempt produced no report because its quota was exhausted. Astra's final report is `handoffs/custom-workflow-astra-final-review.md`. Its HOLD is retained as the historical reviewer result; the parent reproduced and corrected AF-01 through AF-04 and cleared the start gate without another architecture review.
+
+## Implementation execution and acceptance
+
+Integration owner: the parent Codex agent. Feature class: complex, because rendering, the runtime API, persisted configuration and migration change together. The user authorized implementation after one final Astra architecture pass. Architecture review is now finished; implementation acceptance still requires actual evidence.
+
+Use a dedicated feature branch and T3-prepared isolated worker checkouts. Preserve the deployed server and source paths until separately authorized rollout. One writer owns a checkout at a time. No worker edits this plan or spawns children. Each worker loads code-quality, records the actual commands/results and omissions, and returns a unique handoff. Implementation workers use the configured Opus model when available; an unavailable worker slot must be reported rather than silently replaced.
+
+| Workstream | Depends on | Ownership and deliverables | Acceptance | Handoff |
+| --- | --- | --- | --- | --- |
+| W1 Pack foundation | Corrected architecture gate | `catalog.py`, authoring schema, full Firstpick and minimal packs, extraction/validation fixtures and their tests; narrow ignore-allowlist additions. Existing HTML/server stay unchanged. | Validate both examples; reject invalid identities/references/graphs/unsafe content; preserve all Firstpick guidance, checklist introductions/labels and public-reference sets against the independent existing HTML baseline. Check schema/validator parity with a pinned development-only validator. | `handoffs/custom-workflow-w1.md` |
+| W2 Shared reference renderer | Integrated W1 | `web/`, `assemble.py`, offline export entrypoint and renderer tests. Generate root reference HTML from Firstpick through the generic path. | Render Firstpick and an independent branch/parallel/join/retry graph; verify desktop/mobile screenshots and interactions, copy/checklist parity, focused mobile sheets, file-URL export, CSP, safe links/escaping and page-size bounds. | `handoffs/custom-workflow-w2.md` |
+| W3 Live evidence and API | Integrated W1/W2 | `evidence.py`, `adapters/t3.py`, monitor/controller integration and boundary tests. | Schema 2, strict resolution and unreadable-plan behavior; parallel/current-run attribution; legacy aliases; orphan/fork/source identity; parent-first navigation; 400-agent byte/Unicode ceilings; existing privacy, Landlock and HTTP/Tailscale protections. No live-userdata tests. | `handoffs/custom-workflow-w3.md` |
+| W4 Agent setup and recovery | Integrated W1/W2/W3 | `cli.py`, local immutable activation/configuration, instruction generation, setup/capability docs and end-to-end tests. Reuse W2 export logic. | Configure a genuinely different workflow without app edits; repeat/interrupted setup and rollback preserve registry and effective configuration; source/project overrides; doctor uses ephemeral fixtures and respects occupied ports; no global-policy overwrite. | `handoffs/custom-workflow-w4.md` |
+
+Workers run sequentially. The parent inspects and integrates each result, updates this execution record, and commits the accepted stage before preparing the next worker checkout. W1 is independently verifiable without changing the old page. W2 reference export is independently verifiable while the deployed live page remains old. W3 atomically switches the live state schema and its bundled consumer; do not publish a mixed pair. W4 completes setup/recovery. This sequence supplies at least two meaningful implementation-worker outcomes.
+
+Run tests, lint, packaging and dependency installation through `~/.local/bin/t3-build`. Prefer existing tests and real temporary SQLite fixtures. Record a baseline before changing production boundaries, then run affected tests per stage and the integrated backend/browser suites before final review. Specify expected results from the independent worked case before implementing resolver assertions. Do not weaken legacy security or privacy checks to accommodate the migration. Current production data and services are forbidden test targets.
+
+After integration, obtain two fresh-context implementation reviews against this contract, subject to the user's two-round limit and verified finding dispositions. These assess implemented behavior; they do not reopen the architecture gate. Use available authorized reviewer models and record quota/provider limitations. The parent verifies all findings, fixes accepted small issues directly where appropriate, and revalidates them. Completion requires integrated validation, both review outputs, dispositions, and a self-contained report at [reports/custom-workflows.html](../../reports/custom-workflows.html). The report links back here. Do not mark the feature complete while these artifacts or evidence are missing.
+
+Rollback before deployment is code-only: retain the old running service and original assets until integration is accepted. Later configuration rollback restores the prior effective generation while preserving the permanent version/digest registry. Do not delete snapshots or replace user-authored policy files. API schema changes require old tabs to reload. Publication, merging, service restart and new autostart/remote configuration are outside this implementation authorization.
+
+Progress on 28 November 2026: AF-01 through AF-04 accepted and corrected in the contracts. W1 is next. No customization code has been integrated. Layout choice and development-only schema validator version must be recorded by their owners with fixture evidence; they do not authorize new runtime dependencies. Known risks are content-extraction loss, graph readability, worst-case serialized size and interrupted activation. Each has a named workstream acceptance check above.
