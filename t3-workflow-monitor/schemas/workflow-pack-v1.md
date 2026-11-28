@@ -146,5 +146,7 @@ configuration writes, compatibility diffs, HTML assembly, live evidence or UI.
 The dev-only schema parity test requires `jsonschema==4.26.0` from
 `requirements-schema-dev.txt`. The preservation test uses Node only to decode the
 trusted old HTML data literals and run its existing checklist formatter; the
-catalog and extraction helper require only Python's standard library. The existing
-HTMLs remain the independent preservation oracles until W2 migrates them.
+catalog and extraction helper require only Python's standard library. W2 retains the original
+HTMLs with pinned SHA-256 provenance under `tests/packs/oracles/`. Preservation
+tests read those fixed sources after reference regeneration. See
+`reference-renderer-v1.md` for the shared renderer and assembly interfaces.

@@ -561,7 +561,12 @@ def extract(source):
 
 
 if __name__ == "__main__":
-    oracle = (ROOT / "agent-workflow.html").read_text()
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--oracle", type=Path, default=ROOT / "t3-workflow-monitor/tests/packs/oracles/reference-original.html")
+    args = parser.parse_args()
+    oracle = args.oracle.read_text()
     pack = extract(oracle)
     import sys
 

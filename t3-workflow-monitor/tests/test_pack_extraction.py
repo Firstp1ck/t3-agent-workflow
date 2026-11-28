@@ -1,4 +1,4 @@
-"""Compare pack content to both unchanged historical HTMLs, not pack snapshots.
+"""Compare pack content to both independently retained historical HTMLs, not pack snapshots.
 
 Node is used only to decode trusted, saved JS literals and run the old checklist
 formatter. No page, browser, service, private runtime data or extractor is used.
@@ -7,6 +7,7 @@ formatter. No page, browser, service, private runtime data or extractor is used.
 from __future__ import annotations
 
 from html.parser import HTMLParser
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -131,9 +132,16 @@ class ExtractionPreservationTests(unittest.TestCase):
         cls.pack = json.loads(PACK.read_text())
         cls.oracles = []
         for path in (
-            ROOT / "agent-workflow.html",
-            ROOT / "t3-workflow-monitor/index.html",
+            ROOT / "t3-workflow-monitor/tests/packs/oracles/reference-original.html",
+            ROOT / "t3-workflow-monitor/tests/packs/oracles/live-original.html",
         ):
+            provenance = json.loads((path.parent / "provenance.json").read_text())
+            expected = {
+                "reference-original.html": "1cae4f9347bf44473cbcc31f332b5b3a9017b9482e8520ac61326b34eb6c1295",
+                "live-original.html": "aec989e6eae62bd0e6194e1662b64015d040fe94689ce0a2878f8e5695b2d367",
+            }[path.name]
+            if provenance[path.name]["sha256"] != expected or hashlib.sha256(path.read_bytes()).hexdigest() != expected:
+                raise AssertionError(f"Historical oracle provenance changed: {path.name}")
             output = subprocess.run(
                 ["node", "-e", DECODE_ORACLE, str(path)],
                 check=True,

@@ -70,3 +70,12 @@ __pycache__/
 credentials.json
 service-account.json
 secrets/
+
+# Shared renderer sources and independent historical preservation oracles.
+!/t3-workflow-monitor/web/
+!/t3-workflow-monitor/web/**
+!/t3-workflow-monitor/assemble.py
+!/t3-workflow-monitor/export_reference.py
+!/t3-workflow-monitor/tests/packs/oracles/
+!/t3-workflow-monitor/tests/packs/oracles/**
+!/t3-workflow-monitor/schemas/reference-renderer-v1.md
