@@ -155,8 +155,9 @@
     if(changed('breadcrumb',ancestry.map(a=>[a.id,a.title])))replace($('agent-breadcrumb'),ancestry.slice(0,-1).map(item=>agentLink(item,'← ')));
     const descendants=children(selected),siblings=agent.parentId?children(agent.parentId).filter(item=>item.id!==agent.id):[];
     if(changed('links',[descendants.map(a=>[a.id,a.title]),siblings.map(a=>[a.id,a.title])]))replace($('child-agents'),[...descendants.map(child=>agentLink(child,'Child · ')),...siblings.map(sibling=>agentLink(sibling,'Sibling · '))]);
-    if(changed('facts',agent)) {
-      const facts=[['Provider',clean(agent.providerLabel,80)],['Model',clean(agent.model,80)],['Workflow',entry?.workflow.title || 'Unavailable'],['Runtime role','Unknown'],['Lifecycle',clean(agent.runtimeStatus,32)],['Plan',agent.planAvailability],['Source',agent.id.slice(0,agent.id.indexOf(':'))],['Project ID',agent.projectId || 'None'],['Run ID',agent.runId || 'None'],['Evidence',resolution],['Diagnostics',agent.diagnostics.map(d=>[d.code,d.node || d.ref].filter(Boolean).join(' · ')).join('; ') || 'None']];
+    if(changed('facts',[agent,catalogChanged])) {
+      const resolvedEntry=catalogChanged?null:renderer.resolve(agent.workflow.resolvedRef);
+      const facts=[['Provider',clean(agent.providerLabel,80)],['Model',clean(agent.model,80)],['Workflow',resolvedEntry?.workflow.title || 'Unavailable'],['Runtime role','Unknown'],['Lifecycle',clean(agent.runtimeStatus,32)],['Plan',agent.planAvailability],['Source',agent.id.slice(0,agent.id.indexOf(':'))],['Project ID',agent.projectId || 'None'],['Run ID',agent.runId || 'None'],['Evidence',resolution],['Diagnostics',agent.diagnostics.map(d=>[d.code,d.node || d.ref].filter(Boolean).join(' · ')).join('; ') || 'None']];
       replace($('agent-facts-list'),facts.flatMap(([label,value])=>[el('dt',label),el('dd',value)]));
       replace($('task-plan'),agent.taskPlan.map(step=>el('li',clean(step.text,480)+' · '+clean(step.status,32))));
       $('plan-preview-notice').hidden=!agent.previewTruncated;

@@ -260,7 +260,7 @@
       for (const button of $('workflow-navigation').querySelectorAll('button')) {
         if (button.dataset.reference===next?.key) button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
       }
-      $('back-to-main').hidden=!next || next.key===initial?.key;
+      $('back-to-main').hidden=!initial || !next || next.key===initial.key;
       if (!next) { $('starter-brief').textContent='';return false; }
       $('workflow-panels').append(renderPanels('workflow'));$('starter-brief').textContent=next.workflow.starterBrief;
       copyStatus.textContent='Click a node for its guidance and copy actions.';
@@ -289,7 +289,7 @@
       if(catalog.packs.length>1)button.append(el('small',entry.pack.title+' '+entry.pack.version));
       button.addEventListener('click',()=>navigate(entry.key));$('workflow-navigation').append(button);
     }
-    listen($('back-to-main'),'click',()=>navigate(initial?.key));
+    listen($('back-to-main'),'click',()=>{if(initial)navigate(initial.key);});
     listen($('close-detail'),'click',()=>close(true));
     listen($('copy-workflow'),'click',event=>copyText(markdown(),'Workflow',event.currentTarget));
     listen($('copy-starter-brief'),'click',event=>copyText(active.workflow.starterBrief,'Starter brief',event.currentTarget));

@@ -412,6 +412,30 @@ with s.lock():
         # Draft export can omit the unrelated hints pack for the same reason.
         self.assertEqual(len(reference_catalog([root,target],{'field-lab':'2.1.0','lab-notes':'1.0.0'}).packs),2)
 
+    def test_pinning_cannot_bypass_forward_node_removal_check(self):
+        draft = self.folder / 'breaking-patch.json'
+        pack = load_pack(APP / 'examples/minimal/pack.json').pack
+        pack['version'] = '1.0.1'
+        workflow = pack['workflows'][0]
+        workflow['nodes'] = [node for node in workflow['nodes'] if node['id'] != 'publish']
+        workflow['edges'] = [edge for edge in workflow['edges'] if 'publish' not in (edge['from'], edge['to'])]
+        draft.write_bytes(canonical_bytes(pack))
+        for pinned in (False, True):
+            with self.subTest(pinned=pinned):
+                self.store = ConfigurationStore(self.folder / str(pinned) / 'config.json')
+                self.run_cli('configure', '--pack', APP / 'examples/minimal/pack.json')
+                if pinned:
+                    self.run_cli('configure', '--pin', draft)
+                before = self.store.load().generation
+                args = ('--active', 'lab-notes@1.0.1') if pinned else ('--pack', draft)
+                result = self.run_cli('configure', *args, expected=1)
+                self.assertIn('higher major version', result.stderr)
+                loaded = self.store.load()
+                self.assertEqual(loaded.generation, before)
+                evidence = EvidenceResolver(loaded.catalog).resolve('t3-local', None, 'root', 'inspected', [
+                    {'rawText': '[workflow:lab-notes/publish-note/publish] Archive', 'status': 'completed'}])
+                self.assertEqual(evidence['reportedProgress'], {'publish': 'finished'})
+
     def test_already_registered_active_downgrade_reports_migration_without_rewriting_snapshot(self):
         self.activate()
         newer=example();newer['version']='2.1.1'

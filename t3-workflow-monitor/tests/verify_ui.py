@@ -9,6 +9,7 @@ import base64
 import binascii
 import copy
 import json
+import re
 import shutil
 import struct
 import subprocess
@@ -231,6 +232,18 @@ def run_checks(browser,scenario,base,shots,folder):
     ev("document.getElementById('agent-facts').open=true;document.querySelector('.technical-guidance').open=true;document.getElementById('close-detail').focus();window.__guidance=document.getElementById('detail-content').firstChild")
     unrelated=copy.deepcopy(initial);unrelated['agents'][-1]['title']='Changed unrelated title';update(unrelated)
     check('unrelated polling preserves guidance, details expansion and keyboard focus',browser.eventually("document.getElementById('agent-facts').open && document.querySelector('.technical-guidance').open && document.activeElement.id==='close-detail' && __guidance===document.getElementById('detail-content').firstChild"))
+    # Browsing a guide cannot change the selected run's attributed workflow.
+    facts = "document.querySelectorAll('#agent-facts-list dd')[2].textContent"
+    expected_workflow = ev(facts)
+    ev("document.querySelector('#detail-content a[href*=investigation]').click()")
+    browser.wait("agentWorkflow.selection==='field-lab@2.1.0/investigation'")
+    check('live guide browsing never offers a back button without an initial target', ev("document.getElementById('back-to-main').hidden"))
+    browsing=copy.deepcopy(initial);browsing['agents'][0]['activity']='Updated while browsing guidance';update(browsing)
+    browser.wait("document.getElementById('agent-summary').textContent.includes('Updated while browsing guidance')")
+    check('activity polls keep Agent facts bound to the run while browsing another workflow',ev(facts)==expected_workflow)
+    ev("document.querySelector('#workflow-evidence button').click()")
+    check('following selected agent restores its diagram and retains correct workflow facts',ev("agentWorkflow.selection==='field-lab@2.1.0/delivery'") and ev(facts)==expected_workflow)
+    step('research');ev("document.querySelector('.technical-guidance').open=true")
     # New-run absent and inspected-empty plans retain only uncolored guidance.
     unmarked=copy.deepcopy(initial);a=unmarked['agents'][0];a.update(runId='r-new',planAvailability='absent',reportedProgress={},taskPlan=[]);a['workflow']={'resolution':'reference-binding','requestedRef':None,'resolvedRef':'firstpick@1.0.0/main'};update(unmarked)
     browser.wait("document.getElementById('workflow-evidence').textContent.includes('Waiting for current-run markers')")
@@ -328,6 +341,23 @@ def run_checks(browser,scenario,base,shots,folder):
     pause();resume()
     browser.wait("getComputedStyle(document.documentElement).getPropertyValue('--background').trim()==='#123456'",timeout=12)
     check('largest permitted raster theme becomes a Blob URL rather than inline CSS',ev("getComputedStyle(document.documentElement).getPropertyValue('--wf-backdrop').includes('blob:') && document.documentElement.dataset.appearance==='light'"))
+    for state in ('finished','ongoing','blocked','failed'):
+        ev('agentWorkflow.setEvidence('+json.dumps({'triage':state})+')')
+        for selected_node in (False,True):
+            if selected_node:step('triage')
+            else:ev('agentWorkflow.close()')
+            colors=ev("(()=>{const s=document.querySelector('.node-shape[data-node=triage]');s.style.transition='none';return [getComputedStyle(document.querySelector('.graph-node[data-node=triage]')).color,getComputedStyle(s).fill];})()")
+            def luminance(css):
+                channels=[int(value)/255 for value in re.findall(r'\d+',css)[:3]]
+                return sum((v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4)*w for v,w in zip(channels,(.2126,.7152,.0722)))
+            low,high=sorted(map(luminance,colors))
+            check('light '+state+(' selected' if selected_node else '')+' step label has readable contrast',(high+.05)/(low+.05)>=4.5)
+    for impact in ('blocked','failed'):
+        ev("agentWorkflow.setEvidence({'triage':'ongoing'},"+json.dumps(impact)+")")
+        step('triage')
+        check('light '+impact+' run impact uses the readable failed fill',painted('triage','rgb(252, 224, 228)','rgb(196, 47, 47)'))
+    shot('desktop-light-progress.png')
+    ev('agentWorkflow.close()')
     old=ev('__blobs.at(-1)');scenario.theme={'appearance':'dark','colors':{'accent':'#bd80f2'},'background':None};pause();resume()
     browser.wait("!document.documentElement.style.getPropertyValue('--wf-backdrop')")
     check('theme removal revokes prior Blob and clears obsolete colors',ev(json.dumps(old)+"!==null && __revoked.includes("+json.dumps(old)+") && !document.documentElement.style.getPropertyValue('--background')"))

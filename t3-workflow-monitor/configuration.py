@@ -187,7 +187,11 @@ def compatibility_diff(old: Catalog, new: Catalog, *, registered=()) -> list[str
                 if old_nodes[nid] != new_nodes[nid]:
                     changes.append(f'review-node-meaning:{pack["id"]}/{wid}/{nid}')
         if removed:
-            if f'{pack["id"]}@{pack["version"]}' not in registered and int(pack["version"].split(".")[0]) <= int(old_version.split(".")[0]):
+            target_version = tuple(map(int, pack["version"].split(".")))
+            previous_version = tuple(map(int, old_version.split(".")))
+            registered_downgrade = (target_version < previous_version and
+                                    f'{pack["id"]}@{pack["version"]}' in registered)
+            if not registered_downgrade and target_version[0] <= previous_version[0]:
                 raise ConfigurationError("removed/renamed IDs require a higher major version: " + ",".join(sorted(removed)[:8]))
             changes.extend("migration-required:" + item for item in removed)
     return sorted(changes)
