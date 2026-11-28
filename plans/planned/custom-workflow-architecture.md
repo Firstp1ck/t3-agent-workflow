@@ -1,6 +1,6 @@
 # Custom workflows: reconciled architecture proposal
 
-Status: resumed at the user's request after the W3 pause. W1, W2 and W3 are implemented and accepted by the parent within their stage contracts. W4 setup/recovery is starting; integrated implementation reviews and the final report remain pending, so the feature is incomplete. No service restart, deployment, push or merge occurred. Execution evidence and the resume boundary are recorded below.
+Status: resumed at the user's request after the W3 pause. W1, W2 and W3 are implemented and accepted by the parent within their stage contracts. W4 setup/recovery is implemented and accepted within its stage contract; integrated implementation reviews and the final report remain pending, so the feature is incomplete. No service restart, deployment, push or merge occurred. Execution evidence and the resume boundary are recorded below.
 
 ## Outcome and scope
 
@@ -307,7 +307,15 @@ The user instructed: "when the step is finished, update plans accordingly and st
 | W1 Pack foundation | Implemented and parent-accepted, `6281fe9`. |
 | W2 Shared reference renderer/export | Implemented and parent-accepted, `a0faa85`, with the documented test runner retargeted afterward. |
 | W3 Live evidence/API | Implemented and parent-accepted, `fa2c75b`; source-only, not deployed. |
-| W4 Agent setup/recovery | Starting after the user's resume instruction. |
-| Integrated reviews, final report and feature acceptance | Not started; full feature remains incomplete. |
+| W4 Agent setup/recovery | Accepted at `e0d3869`; parent reran 28 configuration/recovery tests and nine configured-browser checks. |
+| Integrated reviews, final report and feature acceptance | Starting; full feature remains incomplete. |
 
 The resumed implementation stage is W4: immutable activation/configuration and registry, rollback, generated reporting instructions, validate/configure/doctor/export CLI, setup/capability documentation and recovery tests. Reuse the fixed Catalog/StateSampler binding interfaces and assemble/export functions; do not introduce another renderer or infer runtime roles. W4 must validate the full live-page size as well as reference export, and keep configuration reads after Landlock while CLI writes remain separate. Then run integrated acceptance checks, the required implementation reviews and the final report. Existing README promises about setup and schema remain migration work for W4. Service restart, retirement of the old running-process asset, installation, push and merge still require their own authorization.
+
+## W4 acceptance and integrated review boundary
+
+W4 is integrated at `e0d3869e28c09b1fee513e04e08dca9a0d31fa4e`. Parent inspected configuration loading/publication, the CLI, monitor startup ordering, immutable registry and rollback contracts, recovery tests, source selection and setup documentation. Parent reran all 28 configuration tests (24.561 s) and nine configured-browser checks successfully. The latter activate an independently specified custom graph through the CLI, start a disposable Landlock monitor, verify real SQLite-to-browser parallel colors and mobile guidance, and open its exported HTML directly. Parent inspected and displayed desktop and mobile screenshots; fresh captures are under `.runtime/custom-workflow-parent-w4/`. The worker's complete integrated run passed 183 backend, 43 reference-browser, 35 live-browser and nine configured-browser checks.
+
+All W4 changes remain within its ownership boundary. The legacy live index, generated reference, launch script, service example and media are unchanged. No real userdata, private default configuration, existing process, autostart or remote access settings were used or changed. Registry validation at the 4096-entry historical limit and physical power-loss recovery are unverified; process interruption and concurrent writers are tested. Non-Linux authoring is reasoned from portable imports, not executed on those operating systems.
+
+Implementation review round 1 will use fresh-context Astra for immutable configuration/recovery and setup boundaries, and Sol for the generic renderer, catalog/evidence contracts and integration. They review the implemented contract, not a reopened architecture proposal. Both run through Codex; Claude remains unavailable from the recorded quota failures. Reviewers are read-only except their separate ignored handoff reports. Parent retains sole ownership of fixes, plans and acceptance.
