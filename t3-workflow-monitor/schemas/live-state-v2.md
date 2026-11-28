@@ -59,7 +59,9 @@ when a similarly named definition exists.
 
 The resolver maps observed plan statuses `completed` to `finished`, `running`,
 `in_progress`, `inProgress` and `active` to `ongoing`, and preserves `pending`,
-`blocked` and `failed`. Other status strings resolve to `unknown` and remain
+`queued`, `waiting`, `blocked`, `failed`, `interrupted`, `cancelled` and `skipped`.
+`canceled` is an alias of `cancelled`; existing normalized `finished` and `ongoing`
+values are accepted too. Other status strings resolve to `unknown` and remain
 neutral. These mappings are supported observations, not a universal capability
 claim for every provider. The CLI doctor distinguishes fixture support from
 actual structured-plan/marker observation.
@@ -72,10 +74,15 @@ existing connection/source facts. Each agent has these fields:
 ```text
 id, parentId, lineageKind, projectId, runId, runtimeRole,
 title, project, provider, providerLabel, model,
-status, runtimeStatus, activity, reason, updatedAt,
+status, runtimeStatus, executionState, activity, reason, createdAt, updatedAt,
 planAvailability, runImpact, workflow, reportedProgress, diagnostics,
 taskPlan, previewTruncated
 ```
+
+`createdAt` is the immutable thread creation timestamp or native delegate start
+timestamp, or null when unavailable. Older v2 responses may omit it; the browser
+sorts those records last with a stable identity tie-breaker. Roots and each
+parent's children sort newest first, independently of activity and wire order.
 
 `runtimeRole` is always null. `lineageKind` is `root`, `fork` or `subagent`,
 independent of a visible parent. Raw project/run IDs are opaque and source-scoped.
@@ -88,21 +95,40 @@ separators and unpaired surrogates. The longest full ID is 242 code points and
 `workflow` has `resolution`, `requestedRef`, `resolvedRef`, with the six resolution
 values in the architecture plan. Resolved references are pinned. No role,
 current-step text, single current node or duplicated current-node array is sent.
-The browser derives every ongoing/blocked/failed current position in workflow
+The browser derives every queued/ongoing/waiting/blocked/failed/interrupted position in workflow
 node declaration order and offers one locate action per node.
+
+`executionState` is the normalized state of that agent's own selected execution:
+`pending`, `queued`, `ongoing`, `waiting`, `blocked`, `finished`, `failed`,
+`interrupted`, `cancelled`, `skipped`, or `unknown`. `status` retains the existing
+family/activity classification (`ongoing`, `blocked`, `finished`, `failed`, or
+`unknown`). Propagating child activity can change `status` but never
+`executionState`. A current-run pending runtime request makes the execution
+Waiting; unrelated or settled-run requests do not. The bundled client accepts a
+missing `executionState` from an older v2 sample and falls back to `status`.
 
 `reportedProgress` retains up to all 256 node observations, including neutral
 pending/unknown. Conflicting duplicate states omit only that node. `runImpact`
-is null, `blocked` or `failed`, derived only from that selected run's own failure
-or current-run scoped blocking request. Merged delegation status and family
-activity propagation never set it. The renderer applies its red overlay only
-to reported ongoing nodes, without changing the reported map.
+is null, `waiting`, `blocked`, `failed`, `interrupted` or `cancelled`, derived only
+from that selected run's own state or current-run scoped runtime request. Merged
+delegation status and family activity propagation never set it. The renderer
+overlays only reported ongoing/waiting/blocked nodes with the impact's color and
+badge, without changing the reported map or completed nodes. Shared states,
+symbols and dark/light palettes are defined in `states.py` and embedded in the
+assembled renderer options. Sidebar rows and guidance use those same definitions.
 
 Diagnostics contain at most four objects. `code` is one of `plan-unreadable`,
 `invalid-marker`, `ambiguous-marker`, `missing-target`, `unknown-node`,
 `unknown-status`, `conflicting-status`. Optional `node` is a valid bounded node
 identifier; optional `ref` is a bounded syntactic requested reference. No prompt,
 exception, transcript, result or filesystem path is copied into a diagnostic.
+
+The live client derives a yellow tracking notice from these diagnostics,
+`planAvailability`, run identity, workflow resolution, catalog/connection state,
+and missing reports for diagram nodes of kind `step`. No additional inferred
+workflow state is persisted. A missing report cannot prove that the agent did
+not follow the workflow or that a branch was unused. Valid pending/skipped
+reports are tracked even though their styling is neutral.
 
 Records are at most 32 KiB of compact UTF-8 JSON. Only `taskPlan` previews yield
 to this budget: at most 25 steps, each at most 240 characters, then fewer steps
@@ -116,8 +142,9 @@ and browser fixtures exercise these bounds.
 ## Client lifetime
 
 Agent selection, family expansion, open facts and shared guidance survive
-unrelated polls. Working/Settled follows the selected family when its root
-changes activity, while manual group browsing persists between transitions.
+unrelated polls. Working and Settled are independent disclosures. Their expansion
+and the selected agent persist when a family changes activity; polling never
+switches groups or selects a different agent solely because its status changed.
 Children require their parent on the selected ancestry path; removal falls back
 to the nearest surviving ancestor. Parent breadcrumbs, siblings, nested child rows and pack-driven delegation
 child links use opaque identities and resolved references.
@@ -131,5 +158,6 @@ and asks for reload. Unknown workflow states keep facts and child links usable.
 Polling has one finite request at a time per endpoint, bounded response reads,
 backoff, hidden-page pause and immediate visible-page resume. Stale connection
 failures preserve the last good facts; an unavailable database has no snapshot.
-Theme raster data becomes bounded Blob URLs; replacement, removal and page exit
-revoke old URLs. The HTTP page never serializes its live DOM into an export.
+Theme colors and appearance are applied, while the legacy raster background
+field is ignored. The main view and sidebar have plain backgrounds; wallpaper
+Blob URLs are never created. The HTTP page never serializes its live DOM into an export.

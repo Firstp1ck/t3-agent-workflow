@@ -498,7 +498,6 @@ class WireLimitTests(FixtureCase):
 
     def test_frontend_limits_match_the_backend(self) -> None:
         self.assertEqual(frontend_constant("MAX_BODY_CHARS"), m.MAX_JSON_BODY)
-        self.assertEqual(frontend_constant("MAX_BACKGROUND_CHARS"), m.MAX_BACKGROUND_URL_CHARS)
         self.assertGreaterEqual(frontend_constant("MAX_AGENTS"), m.MAX_AGENTS)
 
     def test_largest_raster_background_is_accepted_and_one_byte_more_is_not(self) -> None:

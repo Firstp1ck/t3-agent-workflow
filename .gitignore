@@ -90,6 +90,7 @@ secrets/
 
 # Current-run observations and strict evidence resolution.
 !/t3-workflow-monitor/evidence.py
+!/t3-workflow-monitor/states.py
 !/t3-workflow-monitor/adapters/
 !/t3-workflow-monitor/adapters/**
 !/t3-workflow-monitor/schemas/live-state-v2.md

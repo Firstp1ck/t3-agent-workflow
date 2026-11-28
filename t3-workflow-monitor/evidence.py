@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 
 from catalog import Catalog, validate_source_id
+from states import PLAN_STATUSES
 
 ID = r"[a-z][a-z0-9-]{0,31}"
 VERSION = r"(?:0|[1-9][0-9]{0,4})\.(?:0|[1-9][0-9]{0,4})\.(?:0|[1-9][0-9]{0,4})"
@@ -17,9 +18,7 @@ LEGACY_ALIASES = {name: name for name in (
     "main", "worker", "reviewer", "researcher", "scout", "designer", "tester",
     "oracle", "general-purpose", "delegate", "web-fetch",
 )} | {"Explore": "explore"}
-PROGRESS = {"completed": "finished", "running": "ongoing", "in_progress": "ongoing",
-            "inProgress": "ongoing", "active": "ongoing", "pending": "pending",
-            "blocked": "blocked", "failed": "failed"}
+PROGRESS = PLAN_STATUSES
 MAX_DIAGNOSTICS = 4
 MAX_AGENT_BYTES = 32 * 1024
 MAX_ENVELOPE_BYTES = 512 * 1024

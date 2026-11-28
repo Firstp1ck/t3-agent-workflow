@@ -2,16 +2,27 @@
   <header id="monitor-bar"><strong>Agent workflows</strong><span id="connection-status" role="status">Connecting</span><button id="show-agents" type="button" aria-controls="agent-sidebar" aria-expanded="false">Agents</button></header>
   <aside id="agent-sidebar" aria-label="Agents">
     <div class="sidebar-heading"><strong>Agents</strong><button id="close-agents" type="button">Close</button></div>
-    <div class="agent-groups" role="group" aria-label="Activity group"><button id="group-working" type="button" aria-pressed="true">Working</button><button id="group-settled" type="button" aria-pressed="false">Settled</button></div>
-    <p id="agent-count"></p><nav id="agent-list" aria-label="Agent families"></nav>
+    <p id="agent-count"></p>
+    <nav id="agent-list" aria-label="Agent families">
+      <section class="agent-group" aria-label="Working families">
+        <button id="group-working" class="group-toggle" type="button" aria-expanded="true" aria-controls="working-families"><span>Working</span><span id="working-count" class="group-count">0</span><span class="group-arrow" aria-hidden="true">›</span></button>
+        <div id="working-families"></div>
+      </section>
+      <section class="agent-group" aria-label="Settled families">
+        <button id="group-settled" class="group-toggle" type="button" aria-expanded="false" aria-controls="settled-families"><span>Settled</span><span id="settled-count" class="group-count">0</span><span class="group-arrow" aria-hidden="true">›</span></button>
+        <div id="settled-families" hidden></div>
+      </section>
+    </nav>
     <p id="partial-warning" hidden>Some families or activity are outside the display limits.</p>
   </aside>
   <section id="agent-context" aria-label="Selected agent">
     <nav id="agent-breadcrumb" aria-label="Agent ancestry"></nav>
     <h1 id="agent-title">Waiting for agents</h1>
+    <p id="agent-state" aria-label="Agent execution state" hidden></p>
     <p id="agent-summary"></p><p id="agent-reason" role="status" hidden></p>
     <p id="workflow-evidence" role="status"></p><nav id="current-positions" aria-label="Current reported steps"></nav>
-    <nav id="child-agents" aria-label="Children and siblings"></nav>
+    <p id="workflow-tracking-notice" role="status" hidden></p>
+    <details id="state-legend"><summary>State colors</summary><ul id="progress-legend" aria-label="Workflow progress colors"></ul></details>
     <details id="agent-facts"><summary>Agent facts &amp; plan</summary><dl id="agent-facts-list"></dl><ol id="task-plan"></ol><p id="plan-preview-notice" hidden>Plan preview shortened. Workflow evidence uses the complete inspected plan.</p></details>
   </section>
 </section>

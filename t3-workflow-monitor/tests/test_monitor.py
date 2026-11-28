@@ -310,6 +310,23 @@ class NormalizationTests(FixtureCase):
         self.assertEqual(agents["t3-local:thread:child"]["reason"], "Waiting for user input")
         self.assertEqual(agents["t3-local:thread:root"]["status"], "ongoing")
 
+    def test_creation_timestamps_do_not_follow_activity(self) -> None:
+        self.fx.thread("root")
+        self.fx.thread("child", parent="root")
+        self.fx.subagent("native", "root", child=None, status="running")
+        self.fx.db.execute("UPDATE orchestration_v2_projection_threads SET created_at=?, updated_at=? WHERE thread_id='root'",
+                           ("2026-11-20T10:00:00Z", "2026-12-01T10:00:00Z"))
+        self.fx.db.execute("UPDATE orchestration_v2_projection_threads SET created_at=? WHERE thread_id='child'",
+                           ("2026-11-21T10:00:00Z",))
+        self.fx.db.execute("UPDATE orchestration_v2_projection_subagents SET started_at=?, updated_at=?",
+                           ("2026-11-22T10:00:00Z", "2026-12-02T10:00:00Z"))
+        agents = by_id(snapshot(self.fx))
+        self.assertEqual(agents["t3-local:thread:root"]["createdAt"], "2026-11-20T10:00:00Z")
+        self.assertEqual(agents["t3-local:thread:child"]["createdAt"], "2026-11-21T10:00:00Z")
+        self.assertEqual(agents["t3-local:subagent:native"]["createdAt"], "2026-11-22T10:00:00Z")
+        self.fx.db.execute("UPDATE orchestration_v2_projection_threads SET created_at='invalid' WHERE thread_id='root'")
+        self.assertIsNone(by_id(snapshot(self.fx))["t3-local:thread:root"]["createdAt"])
+
     def test_no_private_payload_fields_are_exported(self) -> None:
         self.fx.thread("root")
         self.fx.run("r1", "root", 1, "running")
@@ -322,8 +339,8 @@ class NormalizationTests(FixtureCase):
         self.assertNotIn(SECRET, dumped)
         self.assertNotIn("/private/root", dumped)
         allowed = {"id", "parentId", "title", "project", "provider", "providerLabel", "model", "runtimeRole",
-                   "status", "runtimeStatus", "activity", "reason", "runId", "projectId", "lineageKind",
-                   "reportedProgress", "taskPlan", "updatedAt", "workflow", "diagnostics", "runImpact", "previewTruncated", "planAvailability"}
+                   "status", "runtimeStatus", "executionState", "activity", "reason", "runId", "projectId", "lineageKind",
+                   "reportedProgress", "taskPlan", "createdAt", "updatedAt", "workflow", "diagnostics", "runImpact", "previewTruncated", "planAvailability"}
         for agent in snapshot(self.fx).agents:
             self.assertEqual(set(agent), allowed)
 
@@ -429,7 +446,7 @@ class WorkflowMarkerTests(FixtureCase):
         self.fx.request("q", "root", "r1", "approval")
         agent = by_id(snapshot(self.fx))["t3-local:thread:root"]
         self.assertEqual(agent["reportedProgress"], {"step-1": "finished", "step-5": "ongoing"})
-        self.assertEqual(agent["runImpact"], "blocked")
+        self.assertEqual(agent["runImpact"], "waiting")
 
     def test_failed_run_turns_active_node_failed(self) -> None:
         agent = self.roots_agent([("[workflow:main/step-7] verify", "running")], run_status="failed")

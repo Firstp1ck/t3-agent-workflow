@@ -201,6 +201,8 @@ def run_checks(browser,scenario,base,shots,folder):
     def shot(name):
         if shots:browser.screenshot(shots/name)
     def click(id):ev('document.getElementById('+json.dumps(id)+').click()')
+    def expand_group(name):
+        ev("(()=>{const b=document.getElementById("+json.dumps('group-')+"+"+json.dumps(name)+");if(b.getAttribute('aria-expanded')!=='true')b.click();})()")
     def select(id):
         ev('document.querySelectorAll(".agent-row").forEach(b=>{if(b.dataset.agentId==='+json.dumps(id)+')b.click();})')
     def step(id):ev('agentWorkflow.openNode('+json.dumps(id)+',true)')
@@ -226,7 +228,7 @@ def run_checks(browser,scenario,base,shots,folder):
         check('opening '+id+' guidance preserves its rendered live status color',painted(id,fill,stroke))
         ev('agentWorkflow.close()')
     step('research');browser.wait("!document.getElementById('workflow-detail').hidden")
-    check('pack delegation hint links the matching observed child without Firstpick IDs',ev("document.querySelector('#detail-children button')?.textContent==='Research child'"))
+    check('delegation guidance offers one sidebar action instead of child buttons',ev("document.querySelectorAll('#detail-children button').length===1 && document.querySelector('#detail-children button').textContent==='Show 1 children in sidebar'"))
     shot('desktop-parent-details.png')
     # Unrelated polls retain the actual guidance DOM, open details and keyboard focus.
     ev("document.getElementById('agent-facts').open=true;document.querySelector('.technical-guidance').open=true;document.getElementById('close-detail').focus();window.__guidance=document.getElementById('detail-content').firstChild")
@@ -250,23 +252,25 @@ def run_checks(browser,scenario,base,shots,folder):
     check('same-agent new run holds diagram uncolored and keeps readable guidance',ev("agentWorkflow.selection==='field-lab@2.1.0/delivery' && !document.querySelector('[data-progress]') && !document.getElementById('workflow-detail').hidden && document.querySelector('.technical-guidance').open"))
     unreadable=copy.deepcopy(unmarked);unreadable['agents'][0].update(planAvailability='unreadable',diagnostics=[{'code':'plan-unreadable'}]);unreadable['agents'][0]['workflow']={'resolution':'none','requestedRef':None,'resolvedRef':None};update(unreadable)
     browser.wait("document.getElementById('workflow-evidence').textContent.includes('unreadable')")
-    check('unreadable current plan ends hold, removes diagram, keeps facts and children usable',ev("agentWorkflow.selection===null && document.getElementById('workflow-layout').hidden && document.querySelector('#child-agents button') && document.getElementById('agent-facts').open"))
+    check('unreadable current plan ends hold, removes diagram, keeps facts and children usable',ev("agentWorkflow.selection===null && document.getElementById('workflow-layout').hidden && document.querySelector('.family-toggle') && document.getElementById('agent-facts').open"))
     shot('desktop-unknown-parent.png')
     update(initial);browser.wait("agentWorkflow.selection==='field-lab@2.1.0/delivery'")
     # A child in an expanded unrelated family still requires its parent first.
-    ev("document.querySelector('.family-toggle').click()")
-    click('group-settled');select('t3-local:thread:done');click('group-working')
+    step('research')
+    ev("document.querySelector('#detail-children button').click()")
+    check('delegation action expands the sidebar without changing selected parent',ev("document.querySelector('.family-toggle').getAttribute('aria-expanded')==='true' && document.activeElement.classList.contains('agent-row')"))
+    expand_group('settled');select('t3-local:thread:done')
     check('parent-first rule disables unrelated child selection until its parent is selected',ev('document.querySelectorAll(".agent-row").length>1 && [...document.querySelectorAll(".agent-row")].find(b=>b.dataset.agentId==='+json.dumps(CHILD_ID)+').disabled'))
     select(ROOT_ID)
-    # Pick a child through the parent context, then its nested child in sidebar.
-    ev("document.querySelector('#child-agents button').click()")
+    # Pick a child from the sidebar dropdown, then its nested child.
+    select(CHILD_ID)
     browser.wait('liveWorkflow.selected==='+json.dumps(CHILD_ID))
-    check('child selection shows its own markers and parent breadcrumb',node_progress('investigate')=='ongoing' and ev("document.querySelector('#agent-breadcrumb button')?.textContent.includes('Measurement') && document.querySelector('#child-agents button')?.textContent.includes('Nested helper')"))
+    check('child selection shows its own markers and parent breadcrumb',node_progress('investigate')=='ongoing' and ev("document.querySelector('#agent-breadcrumb button')?.textContent.includes('Measurement') && !document.getElementById('child-agents') && document.querySelectorAll('.family-toggle').length===2"))
     shot('desktop-working-child.png')
     child_removed=copy.deepcopy(initial);child_removed['agents']=[a for a in child_removed['agents'] if a['id'] not in (CHILD_ID,GRANDCHILD_ID)];update(child_removed)
     browser.wait('liveWorkflow.selected==='+json.dumps(ROOT_ID))
     check('disappearing selected child falls back to its surviving parent',ev('liveWorkflow.selected==='+json.dumps(ROOT_ID)))
-    update(initial);browser.wait("document.querySelector('#child-agents button')!==null");ev("document.querySelector('#child-agents button').click()")
+    update(initial);browser.wait('!![...document.querySelectorAll(".agent-row")].find(b=>b.dataset.agentId==='+json.dumps(CHILD_ID)+')');select(CHILD_ID)
 
     ev('document.querySelectorAll(".family-row").forEach(row=>{if(row.querySelector(".agent-row")?.dataset.agentId==='+json.dumps(CHILD_ID)+')row.querySelector(".family-toggle")?.click();})')
     select(GRANDCHILD_ID)
@@ -284,19 +288,19 @@ def run_checks(browser,scenario,base,shots,folder):
     select(ROOT_ID)
     failed=copy.deepcopy(blocked);failed['agents'][0].update(status='failed',runtimeStatus='failed',reason='Turn failed',runImpact='failed');update(failed)
     browser.wait("document.querySelectorAll('[data-impact=failed]').length===2")
-    check('own failure overlays every active parent node and follows family into Settled',ev("document.getElementById('group-settled').getAttribute('aria-pressed')==='true' && document.querySelectorAll('[data-impact=failed]').length===2"))
+    check('own failure overlays active nodes while retaining selection and group expansion',ev("document.getElementById('group-settled').getAttribute('aria-expanded')==='true' && document.getElementById('group-working').getAttribute('aria-expanded')==='true' && document.querySelectorAll('[data-impact=failed]').length===2"))
     step('prototype')
     check('selected failed live step stays red while guidance is open',painted('prototype','rgb(89, 46, 60)','rgb(237, 129, 139)'))
     ev('agentWorkflow.close()')
     shot('desktop-settled-parent.png')
     # Manual group choice must survive later unrelated polls.
-    click('group-working');time.sleep(.8)
-    check('manual Working/Settled browsing survives unchanged polls',ev("document.getElementById('group-working').getAttribute('aria-pressed')==='true'"))
-    click('group-settled')
+    click('group-working');click('group-settled');time.sleep(.8)
+    check('manual group collapse survives unchanged polls',ev("document.getElementById('group-working').getAttribute('aria-expanded')==='false' && document.getElementById('group-settled').getAttribute('aria-expanded')==='false'"))
+    expand_group('working');expand_group('settled')
     for resolution,message in [('unresolved-marker','unavailable'),('ambiguous-marker','Conflicting'),('invalid-marker','Invalid')]:
         invalid=copy.deepcopy(failed);invalid['agents'][0]['workflow']={'resolution':resolution,'requestedRef':'field-lab@1.0.0/delivery' if resolution=='unresolved-marker' else None,'resolvedRef':None};invalid['agents'][0]['reportedProgress']={};update(invalid)
         browser.wait('document.getElementById("workflow-evidence").textContent.includes('+json.dumps(message)+')')
-        check(resolution+' suppresses diagram without disabling agent facts',ev("agentWorkflow.selection===null && document.querySelector('#child-agents button') && !document.getElementById('agent-facts').hidden"))
+        check(resolution+' suppresses diagram without disabling agent facts',ev("agentWorkflow.selection===null && document.querySelector('.family-toggle') && !document.getElementById('agent-facts').hidden"))
     # A catalog mismatch invalidates all evidence until a page reload.
     mismatch=copy.deepcopy(initial);mismatch['catalogRevision']='different';update(mismatch)
     browser.wait("document.getElementById('workflow-evidence').textContent.includes('Reload')")
@@ -327,7 +331,7 @@ def run_checks(browser,scenario,base,shots,folder):
     check('there are no overlapping state requests',scenario.max_active==1)
     unavailable=copy.deepcopy(initial);unavailable['agents']=[];unavailable['connection']['status']='unavailable';unavailable['connection']['error']='Database unavailable';update(unavailable)
     browser.wait("document.getElementById('connection-status').textContent==='Unavailable'")
-    check('unavailable snapshot clears old facts, child links and diagram instead of showing stale ownership',ev("document.getElementById('agent-title').textContent==='No agents available' && !document.querySelector('#child-agents button') && !document.getElementById('agent-facts-list').children.length && agentWorkflow.selection===null"))
+    check('unavailable snapshot clears old facts, child links and diagram instead of showing stale ownership',ev("document.getElementById('agent-title').textContent==='No agents available' && !document.querySelector('.family-toggle') && !document.getElementById('agent-facts-list').children.length && agentWorkflow.selection===null"))
     scenario.set({'error':'generic'},503);resume()
     browser.wait("document.getElementById('connection-status').title.includes('HTTP 503')")
     check('fetch failure after unavailable cleared prior data remains Unavailable',ev("document.getElementById('connection-status').textContent.startsWith('Unavailable') && agentWorkflow.selection===null"))
@@ -336,11 +340,11 @@ def run_checks(browser,scenario,base,shots,folder):
     # Tampered identity has no valid source grammar, and cannot replace last good state.
     bad=copy.deepcopy(initial);bad['agents'][0]['id']='lab:thread:b:thread:c' # valid colon-containing raw ID
     check('full identity grammar accepts raw colons and maximum Unicode bounds',ev("liveWorkflow.validIdentity('lab:thread:b:thread:c') && liveWorkflow.validIdentity('"+'a'*32+":subagent:"+'\U0001d538'*200+"') && !liveWorkflow.validIdentity('"+'a'*33+":thread:raw') && !liveWorkflow.validIdentity('lab:thread:'+String.fromCharCode(0xd800))"))
-    # Theme raster URLs become bounded Blob URLs; replacement and removal revoke.
+    # Theme colors still apply, but wallpaper must never render in the monitor.
     scenario.theme={'appearance':'light','colors':{'canvas':'#123456','chrome':'#cccccc'},'background':LARGE_BACKGROUND}
     pause();resume()
     browser.wait("getComputedStyle(document.documentElement).getPropertyValue('--background').trim()==='#123456'",timeout=12)
-    check('largest permitted raster theme becomes a Blob URL rather than inline CSS',ev("getComputedStyle(document.documentElement).getPropertyValue('--wf-backdrop').includes('blob:') && document.documentElement.dataset.appearance==='light'"))
+    check('theme wallpaper is ignored while colors and appearance still apply',ev("__blobs.length===0 && !document.documentElement.style.getPropertyValue('--wf-backdrop') && getComputedStyle(document.body,'::before').display==='none' && getComputedStyle(document.getElementById('agent-sidebar')).backgroundImage==='none' && document.documentElement.dataset.appearance==='light'"))
     for state in ('finished','ongoing','blocked','failed'):
         ev('agentWorkflow.setEvidence('+json.dumps({'triage':state})+')')
         for selected_node in (False,True):
@@ -358,9 +362,11 @@ def run_checks(browser,scenario,base,shots,folder):
         check('light '+impact+' run impact uses the readable failed fill',painted('triage','rgb(252, 224, 228)','rgb(196, 47, 47)'))
     shot('desktop-light-progress.png')
     ev('agentWorkflow.close()')
-    old=ev('__blobs.at(-1)');scenario.theme={'appearance':'dark','colors':{'accent':'#bd80f2'},'background':None};pause();resume()
+    scenario.theme={'appearance':'dark','colors':{'accent':'#bd80f2'},'background':None};pause();resume()
     browser.wait("!document.documentElement.style.getPropertyValue('--wf-backdrop')")
-    check('theme removal revokes prior Blob and clears obsolete colors',ev(json.dumps(old)+"!==null && __revoked.includes("+json.dumps(old)+") && !document.documentElement.style.getPropertyValue('--background')"))
+    browser.wait("document.documentElement.dataset.appearance==='dark'")
+    check('theme updates keep wallpaper disabled and clear obsolete colors',ev("__blobs.length===0 && !document.documentElement.style.getPropertyValue('--background') && getComputedStyle(document.body,'::before').display==='none' && getComputedStyle(document.getElementById('agent-sidebar')).backgroundImage==='none'"))
+    shot('desktop-no-wallpaper.png')
     # Mobile Agents screen and shared mobile guidance sheets.
     browser.viewport(390,844);click('show-agents');shot('mobile-agents-working.png')
     check('mobile Agents screen stays within viewport and has usable controls',ev("document.body.classList.contains('agents-open') && document.documentElement.scrollWidth<=innerWidth && document.getElementById('close-agents').getBoundingClientRect().height>=44"))
@@ -370,12 +376,12 @@ def run_checks(browser,scenario,base,shots,folder):
     check('mobile child guidance uses focused scrollable shared sheet',ev("document.activeElement.id==='close-detail' && document.documentElement.classList.contains('mobile-sheet-open') && document.getElementById('mobile-detail-sheet').getBoundingClientRect().width<=innerWidth"))
     browser.key('Escape');browser.wait("!document.getElementById('mobile-detail-sheet').open")
     check('Escape dismisses mobile details and restores node focus',ev("document.activeElement.dataset.node==='investigate'"))
-    click('show-agents');click('group-working');select(ROOT_ID);update(blocked)
+    click('show-agents');expand_group('working');select(ROOT_ID);update(blocked)
     browser.wait("!!document.querySelector('[data-impact=blocked]')")
     step('prototype');browser.wait("document.getElementById('mobile-detail-sheet').open")
     check('mobile guidance preserves selected blocked step color',painted('prototype','rgb(89, 46, 60)','rgb(237, 129, 139)'))
     shot('mobile-blocked-details.png');click('close-detail')
-    click('show-agents');click('group-settled');shot('mobile-agents-settled.png');click('close-agents')
+    click('show-agents');expand_group('settled');shot('mobile-agents-settled.png');click('close-agents')
     check('mobile chart scroll remains inside its viewport',ev("document.documentElement.scrollWidth<=innerWidth"))
     # Actual maximum SQLite -> HTTP -> DOM fixture, including 256 progress nodes.
     maximum_folder=folder/'maximum';maximum_folder.mkdir();fx=Fixture(maximum_folder);populate_maximum(fx)
@@ -388,6 +394,22 @@ def run_checks(browser,scenario,base,shots,folder):
     elapsed=time.monotonic()-started
     check('actual 400-agent maximum wire and Unicode identities render all 256 progress nodes',ev("document.querySelectorAll('[data-progress]').length===256 && document.querySelectorAll('.agent-row').length===400 && !document.getElementById('connection-status').textContent.includes('Stale')"))
     print(f'MEASURE maximum wire={len(m.wire_bytes(maximum))} HTTP-to-render={elapsed:.3f}s',flush=True)
+    family_view=copy.deepcopy(maximum);family_view['agents'][0].update(title='Package integration',reportedProgress={});family_view['source']['truncated']=True
+    for index,agent in enumerate(family_view['agents'][1:],1):agent['title']=f'Package task {index:03}'
+    update(family_view);browser.wait("document.getElementById('agent-title').textContent==='Package integration'")
+    check('large family uses available sidebar height with warning pinned to bottom',ev("(()=>{const list=document.getElementById('agent-list'),warning=document.getElementById('partial-warning'),context=document.getElementById('agent-context');return list.scrollHeight>list.clientHeight && list.clientHeight>500 && list.getBoundingClientRect().bottom<=warning.getBoundingClientRect().top && warning.getBoundingClientRect().bottom>=innerHeight-20 && context.getBoundingClientRect().height<400 && !document.getElementById('child-agents') && document.getElementById('workflow-layout').getBoundingClientRect().top<innerHeight;})()"))
+    shot('desktop-large-family-dropdown.png')
+    ev("document.getElementById('agent-list').scrollTop=240")
+    changed_family=copy.deepcopy(family_view);changed_family['agents'][1]['title']='Updated child title';update(changed_family)
+    browser.wait("document.querySelector('.agent-row[title=\"Updated child title\"]')!==null")
+    check('polling preserves the child dropdown scroll position',ev("document.getElementById('agent-list').scrollTop===240"))
+    ev("document.querySelector('.family-toggle').click()")
+    check('collapsing large dropdown hides children and retains parent selection',ev("document.querySelectorAll('.agent-row').length===1 && document.querySelector('.family-toggle').getAttribute('aria-expanded')==='false'"))
+    browser.viewport(390,844);click('show-agents')
+    ev("document.querySelector('.family-toggle').click()")
+    check('mobile agent list fills sidebar with warning visible at bottom',ev("document.documentElement.scrollWidth<=innerWidth && document.getElementById('agent-list').scrollHeight>document.getElementById('agent-list').clientHeight && document.getElementById('partial-warning').getBoundingClientRect().bottom>=innerHeight-20 && document.getElementById('partial-warning').getBoundingClientRect().bottom<=innerHeight"))
+    shot('mobile-large-family-dropdown.png');click('close-agents');browser.viewport(1360,940)
+
     # Reload clears all view holds and starts with current binding only.
     scenario.set(unmarked);browser.call('Page.navigate',{'url':base});browser.wait("window.liveWorkflow && document.getElementById('connection-status').textContent==='Live'")
     check('fresh page has no cross-run hold and uses configured reference binding',ev("agentWorkflow.selection==='firstpick@1.0.0/main' && !document.querySelector('[data-progress]')"))

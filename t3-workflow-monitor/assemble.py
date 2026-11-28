@@ -13,6 +13,7 @@ from pathlib import Path
 import re
 
 from catalog import Catalog, canonical_bytes
+from states import STATES, RUN_IMPACTS, state_css
 
 WEB = Path(__file__).resolve().parent / "web"
 MAX_PAGE_BYTES = 6 * 1024 * 1024
@@ -61,8 +62,10 @@ def assemble_page(catalog: Catalog, workflow_ref: str | None, *, mode: str = "re
     if workflow_ref is not None:
         catalog.require_workflow(workflow_ref)
     document = catalog_document(catalog)
-    options = {"initialWorkflow": workflow_ref, "followHash": mode == "reference"}
+    options = {"initialWorkflow": workflow_ref, "followHash": mode == "reference",
+               "states": STATES, "runImpacts": sorted(RUN_IMPACTS)}
     style = (WEB / "styles.css").read_text(encoding="utf-8")
+    style += '\n' + state_css()
     if mode == "live":
         style += "\n" + (WEB / "live.css").read_text(encoding="utf-8")
     reference_data = ""

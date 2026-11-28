@@ -101,8 +101,8 @@ locking; validation and reference export remain portable stdlib operations.
 - It samples lazily. The page asks for state every 2 seconds while it is visible, and the server reads the database at most once per 2 seconds for all open pages. With no page open, or the tab hidden, nothing is read.
 - Each sample covers at most 80 root threads and 400 agents. Active work is placed first: every active root, every active descendant and the ancestors that lead to it, then recent settled threads. When anything is left out, the sidebar shows a notice that some families or activity are outside the display limits. A parent whose active child was cut still shows as working.
 - Plan evidence is read from at most 256 KiB of the newest plan per run, and every step in it counts toward workflow progress. The page lists the first 25 steps, each cut to 240 characters. A larger plan gives no progress rather than an older plan's.
-- Responses are bounded by one 16 MiB JSON limit that both the server and the page enforce; the largest valid state fits. A theme background image is forwarded up to 6 MiB, decoded in the page and displayed through a short Blob URL. This avoids Chromium's CSS value limit. Replacing a background releases its previous Blob URL. The content policy permits Blob URLs for images only; scripts and network connections remain restricted.
-- The page matches the selected T3 theme by copying validated color values and the theme's raster background image (PNG, JPEG, WebP, GIF, or AVIF identified by its file-type brands). It never loads theme CSS. Without a readable theme it uses a purple fallback.
+- Responses are bounded by one 16 MiB JSON limit that both the server and the page enforce; the largest valid state fits. The theme API retains its bounded legacy background field for compatibility, but the page ignores it and never creates wallpaper Blob URLs.
+- The page matches the selected T3 theme by copying validated color values onto plain main and sidebar backgrounds. It does not display wallpaper or load theme CSS. Without a readable theme it uses a purple fallback.
 - Delegated child threads are labelled with the title from T3's delegation record only. A child thread's own title can be its prompt, so without an explicit delegation title the page shows "Delegated task". Forks of delegated threads show "Forked task".
 
 ## Version compatibility
@@ -113,11 +113,47 @@ This reads T3's internal database schema, which has no stability promise. It was
 
 On phones up to 760 px wide, the top **Agents** button opens the full-width agent list. Select an agent to return to its workflow, or use Close or Escape to dismiss the list. Desktop shows the sidebar and workflow together.
 
-The sidebar groups root threads into **Working** (running or blocked) and **Settled** (finished, failed or unknown). Each row shows its title and current lifecycle status, with a child count when applicable. Expand a row with its +/− control. Select the parent to enable its child rows; deeper descendants follow the same rule. Breadcrumb buttons above the selected title lead back up. Child and sibling buttons below the title provide additional navigation.
+The sidebar has independently collapsible **Working** (running or blocked) and **Settled** (finished, failed or unknown) sections. Opening or closing either section never changes the selected agent; polling and lifecycle changes preserve section expansion and selection. Roots and each parent’s children sort by creation time, newest first, with unknown dates last and a stable identity tie-breaker. Activity does not change their order. The sidebar follows T3’s active wallpaper and palette with compact monospace rows, project metadata and status labels. Each row shows its title and current lifecycle status, with a child count when applicable. Expand its arrow to open a dropdown of child agents; the agent list fills the available sidebar height and scrolls as one tree. The display-limit notice stays at the bottom. Select the parent to enable its child rows; deeper descendants follow the same rule. Breadcrumb buttons above the selected title lead back up. Children and siblings stay in the sidebar so large families do not push the workflow down the page. Delegation guidance offers a single button to reveal matching children in the sidebar.
 
 The selected agent's summary shows its project, provider, model and activity when available. Open **Agent facts & plan** for lifecycle, source, project/run IDs, evidence diagnostics and the bounded structured-plan preview. A completed turn does not establish that the workflow is finished. A parent stays Working while a child is active.
 
-A workflow card turns green for recorded completion, yellow for recorded activity, or red for recorded blocked/failed status. The current run's blocked/failed impact also colors its reported ongoing cards red. Other cards keep their phase styling without inventing progress. Parallel reported positions each have a **Locate** button. With no markers, the page describes the reference binding or missing evidence instead of inventing a start or finish.
+A workflow card turns green for recorded completion, yellow for recorded activity or waiting, or red for recorded blocked/failed status. The current run can overlay its own waiting, failure, interruption or cancellation on reported active steps. Other cards keep their phase styling without inventing progress. Reported queued, active, waiting, blocked, failed and interrupted positions each have a **Locate** button. With no markers, the page describes the reference binding or missing evidence instead of inventing a start or finish.
+
+All ten states are supported in reported plan steps and agent execution badges:
+
+| State | Highlight |
+| --- | --- |
+| Pending | Neutral, open circle |
+| Queued | Blue, clock |
+| Running | Yellow, play symbol |
+| Waiting | Yellow, pause symbol |
+| Blocked | Red, blocked symbol |
+| Completed | Green, check mark |
+| Failed | Red, cross |
+| Interrupted | Orange, exclamation mark |
+| Cancelled | Gray, stop symbol |
+| Skipped | Gray, skip symbol and dashed border |
+
+Unknown evidence stays neutral. Each agent row shows a colored state label and
+symbol beside its project. The selected agent and open step guidance
+also show state badges. Expand **State colors** for the full legend. The sidebar
+badge describes the agent's own execution, while Working/Settled describes family
+activity: a completed parent can remain Working while a child runs.
+
+The progress legend lists these colors beside the selected agent. A yellow notice
+explains missing or partial tracking: no recorded run, an absent/empty/unreadable
+plan, missing/malformed/conflicting markers, an unavailable workflow/version,
+unknown step IDs, unsupported or conflicting statuses, or steps without reports.
+It also identifies stale/unavailable runtime data, catalog changes requiring a
+reload, and reference browsing outside the selected agent's live workflow. The
+notice clears when complete, usable step reports are available. Pending and
+explicitly skipped steps count as reported. Missing reports cannot establish
+whether a workflow is being followed or a branch is unused; the notice states
+that uncertainty. The page shows a valid marker for the configured workflow.
+Shared reporting
+instructions improve adoption, but remain advisory: deterministic execution
+tracking requires the runtime to own workflow node identities and transitions.
+An agent running or finishing a turn does not identify which reference step ran.
 
 Click a card for guidance and copy actions. Desktop guidance opens beside the card. On phones it opens in a focused sheet over the dimmed page. Swipe down from the handle or heading to dismiss; Close and Escape also work. Longer guidance scrolls inside the sheet. Agent facts stay in their disclosure; there is no separate agent or connection sheet.
 
@@ -134,7 +170,16 @@ Agents report their position by putting one marker in a structured plan step (th
 [workflow:<pack>@<version>/<workflow>/<node>] optionally pinned step
 ```
 
-The step's own status sets the color: `completed` is green, `inProgress`, `in_progress`, `running` or `active` is yellow, `blocked` or `failed` is red, and `pending` stays neutral. Use one workflow target per run. Malformed markers, multiple targets, two markers in one step, or unavailable versions suppress default selection. An unknown node is diagnosed and stays neutral while other known nodes can still report evidence. A node recorded with two different statuses anywhere in the plan, including `pending` next to `completed`, stays neutral.
+The step's own status sets its highlight. `completed`/`finished` maps to Completed,
+and `inProgress`, `in_progress`, `running`, `active` or `ongoing` maps to Running.
+`pending`, `queued`, `waiting`, `blocked`, `failed`, `interrupted`, `cancelled`
+(`canceled` is also accepted) and `skipped` retain their distinct states. Unsupported
+provider values remain unknown; accepting a value does not make a provider emit
+it. Pending runtime requests show Waiting. The current run's waiting, blocked,
+failed, interrupted or cancelled state overlays only reported running, waiting or
+blocked nodes; completed steps and the recorded plan remain unchanged.
+
+Use one workflow target per run. Malformed markers, multiple targets, two markers in one step, or unavailable versions suppress default selection. An unknown node is diagnosed and stays neutral while other known nodes can still report evidence. A node recorded with two different statuses anywhere in the plan, including `pending` next to `completed`, stays neutral.
 
 The monitor shows only the current run of each thread: the newest active run that is not queued, or otherwise the newest valid run. A queued follow-up cannot hide a turn that is still running; after that turn ends, the newer queued run owns the displayed evidence. Markers therefore have to be in the plan of the turn that is running now. Write the full plan again at the start of every turn, including the turn a delegated child or a wakeup starts, and update it as steps change.
 
@@ -177,9 +222,12 @@ These markers are a convention for your own agent instructions. The CLI generate
 
 ```
 python3 -B -m unittest discover -s tests -v   # backend, real SQLite fixtures and the Landlock CLI
-python3 -B tests/verify_ui.py                 # 35 assembled-live browser fixtures
+python3 -B tests/verify_ui.py                 # assembled-live browser fixtures
+python3 -B tests/verify_sidebar_ui.py         # creation ordering and independent sections
 python3 -B tests/verify_standalone_ui.py      # 43 offline reference browser fixtures
 python3 -B tests/verify_configured_ui.py      # CLI -> Landlock/SQLite/HTTP -> browser
+python3 -B tests/verify_progress_ui.py        # status colors and missing-evidence guidance
+python3 -B tests/verify_states_ui.py          # all ten states in diagrams and sidepanels
 ```
 
 Backend checks require the pinned development dependency in `requirements-schema-dev.txt` for JSON Schema parity; runtime serving and CLI commands do not. Install it in a development virtual environment with `python3 -m pip install -r requirements-schema-dev.txt`.

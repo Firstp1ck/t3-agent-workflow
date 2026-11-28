@@ -24,6 +24,13 @@
     } catch { return null; }
   }
   function create(root,catalog,options={}) {
+    const states=Object.freeze(options.states || {}), impacts=new Set(options.runImpacts || []);
+    function stateBadge(state) {
+      const definition=states[state] || states.unknown;
+      const badge=el('span',undefined,'state-badge state-tone');badge.dataset.state=Object.hasOwn(states,state)?state:'unknown';
+      const symbol=el('span',definition.symbol);symbol.setAttribute('aria-hidden','true');
+      badge.append(symbol,el('span',definition.label));return badge;
+    }
     const $=id => root.querySelector('#'+id);
     const diagram=$('workflow-diagram'), viewport=$('diagram-viewport'), panel=$('workflow-detail');
     const content=$('detail-content'), copyDialog=$('manual-copy'), copyStatus=$('copy-status');
@@ -180,6 +187,8 @@
       $('detail-title').textContent=guide?.title || node.label;
       $('detail-step').textContent=guide?`${guideLabel(node.guideId)} · ${active.workflow.title}`:active.workflow.title;
       content.replaceChildren();
+      const state=el('p');state.id='detail-state';content.append(state);
+      updateDetailState();
       if (guide) {
         const takeaway=el('div',undefined,'takeaway'); takeaway.append(el('p','The takeaway','takeaway-label'),el('p',guide.takeaway));
         const checks=el('ul');guide.checks.forEach(check=>checks.append(el('li',check)));
@@ -235,16 +244,33 @@
       setEvidence(progress,runImpact);markSelection();reposition();root.dispatchEvent(new CustomEvent('workflow:layout'));
     }
     function setEvidence(reportedProgress={},impact=null) {
-      progress=reportedProgress || {};runImpact=['blocked','failed'].includes(impact)?impact:null;
+      progress=reportedProgress || {};runImpact=impacts.has(impact)?impact:null;
       for (const [id,shape] of shapeNodes) {
-        const state=Object.hasOwn(progress,id) && ['ongoing','finished','pending','blocked','failed'].includes(progress[id])?progress[id]:null;
+        const state=Object.hasOwn(progress,id) && Object.hasOwn(states,progress[id])?progress[id]:null;
         delete shape.dataset.progress;delete shape.dataset.impact;
         const button=buttons.get(id),node=active.workflow.nodes.find(node=>node.id===id);
+        delete button.dataset.state;delete button.dataset.stateSymbol;button.classList.remove('state-tone');
         let description='';
-        if (state && state!=='pending') {shape.dataset.progress=state;description='Reported '+state;}
-        if (state==='ongoing' && runImpact) {shape.dataset.impact=runImpact;description=`Run ${runImpact}; this step was reported active`;}
+        if (state) {
+          if(!['pending','unknown'].includes(state))shape.dataset.progress=state;
+          description='Reported '+state;
+          const effective=effectiveState(id);button.classList.add('state-tone');button.dataset.state=effective;button.dataset.stateSymbol=states[effective].symbol;
+        }
+        if (['ongoing','waiting','blocked'].includes(state) && runImpact) {shape.dataset.impact=runImpact;description=`Run ${runImpact}; this step was reported active`;}
         button.setAttribute('aria-label',node.label+(description?'. '+description:''));button.title=description;
       }
+      updateDetailState();
+    }
+    function effectiveState(id) {
+      const state=Object.hasOwn(progress,id) && Object.hasOwn(states,progress[id])?progress[id]:'unknown';
+      return ['ongoing','waiting','blocked'].includes(state) && runImpact?runImpact:state;
+    }
+    function updateDetailState() {
+      const target=$('detail-state');if(!selectedId || !target)return;
+      const state=effectiveState(selectedId), badge=stateBadge(state);
+      if(state==='unknown')badge.lastChild.textContent='No reported progress';
+      target.replaceChildren(badge);
+      if(runImpact && ['ongoing','waiting','blocked'].includes(progress[selectedId]))target.append(document.createTextNode(' · Run '+states[runImpact].label.toLowerCase()+'; step reported '+states[progress[selectedId]].label.toLowerCase()));
     }
     function select(reference,reason='No workflow selected') {
       const next=resolve(reference);
@@ -306,7 +332,7 @@
     listen(document,'click',event=>{if(selectedId && !copyDialog.open && !$('mobile-detail-sheet').open && !panel.contains(event.target) && !event.target.closest('.graph-node'))close();});
     const observer=new ResizeObserver(layout);observer.observe(viewport);
     select(options.followHash===false?options.initialWorkflow:fromHash(),options.initialWorkflow?'Unknown workflow reference':'No workflow selected');
-    return Object.freeze({select,openNode,close,reposition,setEvidence,markdown,stepMarkdown,resolve,
+    return Object.freeze({select,openNode,close,reposition,setEvidence,markdown,stepMarkdown,resolve,states,stateBadge,
       locate(id){const button=buttons.get(id);if(!button)return false;button.scrollIntoView({block:'center',inline:'center'});button.focus({preventScroll:true});return true;},
       get selection(){return active?.key || null;},get catalogRevision(){return catalog.revision;},
       destroy(){disposed=true;observer.disconnect();cleanups.forEach(cleanup=>cleanup());close();}

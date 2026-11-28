@@ -24,7 +24,7 @@ These screenshots and the video use invented agents in the real interface. No pr
 
 Download [agent-workflow.html](agent-workflow.html) and open it in a browser. It is one self-contained file with twelve workflow views, clickable guidance, source references and copy/download actions. Use "Choose workflow" to switch roles. Desktop details open beside a step; mobile details use a focused sheet dismissed by swiping down. No agent activity panel or sample sessions are included in the standalone guide.
 
-The public guide uses a purple palette and CSS background. Live monitoring can display the theme and wallpaper from your local T3 installation. No wallpaper or private theme files are bundled. GitHub reference links need internet access when opened.
+The public guide uses a purple palette and CSS background. Live monitoring follows your local T3 theme colors with plain backgrounds; it does not display the theme wallpaper. No wallpaper or private theme files are bundled. GitHub reference links need internet access when opened.
 
 ### Original and simplified examples
 

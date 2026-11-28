@@ -124,16 +124,16 @@ class ObservationTests(FixtureCase):
         self.fx.request('child-approval','researcher','child-run','approval')
         self.fx.commit();agents=by_id(full_snapshot(self.fx))
         self.assertIsNone(agents['t3-local:thread:parent']['runImpact'])
-        self.assertEqual(agents['t3-local:thread:researcher']['runImpact'],'blocked')
+        self.assertEqual(agents['t3-local:thread:researcher']['runImpact'],'waiting')
         self.fx.request('parent-approval','parent','parent-run','approval')
         agents=by_id(full_snapshot(self.fx));parent=agents['t3-local:thread:parent']
-        self.assertEqual(parent['runImpact'],'blocked')
+        self.assertEqual(parent['runImpact'],'waiting')
         self.assertEqual(parent['reportedProgress']['prototype'],'ongoing')
         self.assertEqual(parent['reportedProgress']['docs'],'ongoing')
         self.fx.db.execute("UPDATE orchestration_v2_projection_runs SET status='failed' WHERE run_id='parent-run'")
         agents=by_id(full_snapshot(self.fx))
         self.assertEqual(agents['t3-local:thread:parent']['runImpact'],'failed')
-        self.assertEqual(agents['t3-local:thread:researcher']['runImpact'],'blocked')
+        self.assertEqual(agents['t3-local:thread:researcher']['runImpact'],'waiting')
         self.assertNotIn('PRIVATE PROMPT',m.wire_bytes(agents).decode())
         for a in agents.values():
             self.assertIsNone(a['runtimeRole'])
@@ -266,6 +266,7 @@ class MaximumWireTests(FixtureCase):
         maximal['reportedProgress']={node['id']:'finished' for node in maximum_pack()['workflows'][0]['nodes']}
         maximal['provider']='antigravity';maximal['providerLabel']='Antigravity'
         maximal['lineageKind']='subagent';maximal['planAvailability']='unreadable';maximal['status']='finished'
+        maximal['createdAt']='2026-11-27T01:00:00.123456789+01:00'
         maximal['updatedAt']='2026-11-27T01:00:00.123456789+01:00'
         maximal['reason']='Waiting for a runtime request'
         maximal['activity']='Turn completed; follow-up queued; delegate completed; a delegate is still active'

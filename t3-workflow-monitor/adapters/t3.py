@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from evidence import valid_raw_id
+from states import execution_state, RUN_IMPACTS
 
 REFRESH_MS = 2000
 FULL_REFRESH_MAX_AGE_S = 30.0
@@ -40,10 +41,10 @@ PROVIDER_LABELS = {
 
 # The first five match the partial recovery index on runs, so selection can use it.
 RUN_ACTIVE_INDEXED = ("queued", "preparing", "starting", "running", "waiting")
-RUN_ACTIVE = frozenset(RUN_ACTIVE_INDEXED) | {"pending"}
+RUN_ACTIVE = frozenset(RUN_ACTIVE_INDEXED) | {"pending", "blocked"}
 # Active statuses of a turn that has started; a queued turn has not.
 RUN_CURRENT_ACTIVE = RUN_ACTIVE - {"queued"}
-SUBAGENT_ACTIVE = frozenset({"running", "pending", "queued", "starting", "waiting"})
+SUBAGENT_ACTIVE = frozenset({"running", "pending", "queued", "starting", "waiting", "blocked"})
 
 RUN_ACTIVITY = {
     "queued": "Turn queued",
@@ -52,6 +53,8 @@ RUN_ACTIVITY = {
     "starting": "Turn starting",
     "running": "Turn running",
     "waiting": "Turn waiting",
+    "blocked": "Turn blocked",
+    "skipped": "Turn skipped",
     "completed": "Turn completed",
     "failed": "Turn failed",
     "cancelled": "Turn cancelled",
@@ -65,6 +68,8 @@ SUBAGENT_ACTIVITY = {
     "queued": "Delegate queued",
     "starting": "Delegate starting",
     "waiting": "Delegate waiting",
+    "blocked": "Delegate blocked",
+    "skipped": "Delegate skipped",
     "completed": "Delegate completed",
     "failed": "Delegate failed",
     "cancelled": "Delegate cancelled",
@@ -381,7 +386,7 @@ def active_thread_ids(conn: sqlite3.Connection, shells: dict[str, ThreadShell]) 
             active.add(thread_id)
     # "pending" is outside the indexed status list, so it gets its own query.
     rows = conn.execute(
-        "SELECT DISTINCT thread_id FROM orchestration_v2_projection_runs WHERE status = 'pending' "
+        "SELECT DISTINCT thread_id FROM orchestration_v2_projection_runs WHERE status IN ('pending','blocked') "
         "AND typeof(run_id) = 'text' AND typeof(ordinal) = 'integer'"
     )
     active.update(r[0] for r in rows if r[0] in shells)
@@ -769,6 +774,8 @@ def run_lifecycle(run: RunInfo | None) -> tuple[str, str, str, str | None]:
         return "unknown", "none", "No turn recorded", None
     raw = run.status
     activity = RUN_ACTIVITY.get(raw, "Unrecognized lifecycle status")
+    if raw == 'blocked':
+        return 'blocked', raw, 'Turn blocked', 'Execution blocked'
     if raw in RUN_ACTIVE:
         return "ongoing", raw, activity, None
     if raw == "completed":
@@ -829,13 +836,14 @@ def link_subagents(rows: list[SubagentRow], shells: dict[str, ThreadShell]) -> t
 
 def build_agent(*, agent_id, parent_id, title, project, project_id, lineage_kind,
                 run_id, provider_raw, model, status, runtime_status, activity, reason,
-                plan, run_impact, updated_at):
+                plan, run_impact, updated_at, created_at=None, waiting=False):
     provider, label = provider_identity(provider_raw)
     return {"id": agent_id, "parentId": parent_id, "lineageKind": lineage_kind,
             "projectId": clean_id(project_id), "runId": run_id, "runtimeRole": None,
             "title": title, "project": project, "provider": provider, "providerLabel": label,
             "model": model or "Unknown", "status": status, "runtimeStatus": runtime_status,
-            "activity": activity, "reason": reason, "updatedAt": updated_at,
+            "executionState": execution_state(runtime_status, waiting=waiting),
+            "activity": activity, "reason": reason, "createdAt": created_at, "updatedAt": updated_at,
             "planAvailability": plan.availability, "runImpact": run_impact, "_steps": plan.steps}
 
 
@@ -951,7 +959,9 @@ def read_snapshot(conn: sqlite3.Connection) -> Snapshot:
             lineage_kind="subagent" if child_lineage else "fork" if shells[tid].relationship == "fork" else "root",
             run_id=run.run_id if run else None, model=model, status=status, runtime_status=runtime_status,
             activity=activity, reason=reason, plan=plan,
-            run_impact="blocked" if tid in blocking else "failed" if run and run.status == "failed" else None,
+            run_impact='waiting' if tid in blocking else execution_state(run.status) if run and execution_state(run.status) in RUN_IMPACTS else None,
+            waiting=tid in blocking,
+            created_at=detail.get("created_at"),
             updated_at=detail.get("updated_at") or shells[tid].updated_at,
         )
 
@@ -962,7 +972,7 @@ def read_snapshot(conn: sqlite3.Connection) -> Snapshot:
             project=project, provider_raw=row.provider, model=row.model,
             project_id=project_id, lineage_kind="subagent", run_id=None, status=status, runtime_status=row.status,
             activity=activity, reason="Delegate failed" if status == "failed" else None,
-            plan=PlanObservation(), run_impact=None, updated_at=row.updated_at,
+            plan=PlanObservation(), run_impact=None, created_at=row.started_at, updated_at=row.updated_at,
         )
 
     agents: list[dict[str, Any]] = []

@@ -128,7 +128,10 @@ class AssemblyTests(unittest.TestCase):
         offline = json.loads(parts.scripts["offline-reference"])
         self.assertNotIn("fetch(", PageParts(offline).scripts["executable"])
         self.assertNotIn('id="live-monitor"', offline)
-        self.assertEqual(json.loads(PageParts(live).scripts["workflow-options"]), {"initialWorkflow": None, "followHash": False})
+        from states import STATES, RUN_IMPACTS
+        self.assertEqual(json.loads(PageParts(live).scripts["workflow-options"]),
+                         {"initialWorkflow": None, "followHash": False, "states": STATES,
+                          "runImpacts": sorted(RUN_IMPACTS)})
 
     def test_final_limit_applies_after_html_escaping(self):
         # Six individually valid packs fit the 3 MiB normalized catalog. Their

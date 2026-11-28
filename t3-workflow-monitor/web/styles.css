@@ -137,12 +137,14 @@
 #agent-workflow .phase-neutral { --phase-color:var(--wf-muted); }
 #agent-workflow .phase-dot { fill:var(--phase-color,var(--wf-muted)); }
 #agent-workflow .edge-label { paint-order:stroke; stroke:var(--background); stroke-width:5px; stroke-linejoin:round; }
-#agent-workflow .node-shape[data-progress="ongoing"] { stroke:#d5ad66; fill:#57462c; }
-#agent-workflow .node-shape[data-progress="finished"] { stroke:#6db991; fill:#254b3d; }
-#agent-workflow .node-shape[data-progress="blocked"], #agent-workflow .node-shape[data-progress="failed"], #agent-workflow .node-shape[data-impact] { stroke:#ed818b; fill:#592e3c; }
-:root[data-appearance="light"] #agent-workflow .node-shape[data-progress="ongoing"] { stroke:#8f5f00; fill:#fff0cc; }
-:root[data-appearance="light"] #agent-workflow .node-shape[data-progress="finished"] { stroke:#16794a; fill:#e0f2e8; }
-:root[data-appearance="light"] #agent-workflow .node-shape[data-progress="blocked"], :root[data-appearance="light"] #agent-workflow .node-shape[data-progress="failed"], :root[data-appearance="light"] #agent-workflow .node-shape[data-impact] { stroke:#c42f2f; fill:#fce0e4; }
+#agent-workflow .node-shape[data-progress], #agent-workflow .node-shape[data-impact] { stroke:var(--state-color); fill:var(--state-fill); }
+#agent-workflow .node-shape[data-progress="skipped"], #agent-workflow .node-shape[data-impact="cancelled"] { stroke-dasharray:5 4; }
+#agent-workflow .graph-node[data-state-symbol]::after { content:attr(data-state-symbol); position:absolute; right:4px; top:2px; font-size:12px; line-height:1; color:var(--state-color); }
+.state-badge { display:inline-flex; align-items:center; gap:5px; border:1px solid var(--state-color); border-radius:5px; padding:2px 7px; background:var(--state-fill); color:var(--foreground); font-size:11px; line-height:1.5; white-space:nowrap; }
+.state-badge > span:first-child { color:var(--state-color); }
+.state-badge[data-state="skipped"] { border-style:dashed; }
+.state-badge[data-state="cancelled"] { border-style:dotted; }
+#agent-workflow #detail-state { margin:0 0 12px; color:var(--wf-muted); font-size:12px; }
 #agent-workflow .empty-state { border:1px solid var(--wf-line); border-radius:10px; padding:20px; }
 #agent-workflow .workflow-options { max-width:100%; }
 #agent-workflow .workflow-options > div { overflow-wrap:anywhere; }
