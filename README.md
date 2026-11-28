@@ -2,6 +2,24 @@
 
 A workflow reference for agents and subagents, plus a read-only live monitor for T3 Code. The standalone guide works offline. The monitor shows agent families, runtime status and workflow progress recorded through plan markers.
 
+## In use
+
+Follow a parent agent and its subagents from the compact sidebar. Selecting a worker opens its role workflow, with recorded progress highlighted on the diagram.
+
+![Worker workflow with its parent and sibling reviewer in the sidebar. Completed steps are green and the current step is yellow.](docs/media/worker-workflow.png)
+
+Click a step to open its guidance beside the diagram. Copy the step or its prompt to reuse it in another task.
+
+![Step details open beside the main workflow, showing recorded status, practical guidance and copy controls.](docs/media/step-guidance.png)
+
+Blocked or failed steps appear in red. Steps without recorded workflow markers stay neutral, even when the agent is running.
+
+![Reviewer workflow with a completed green step, a blocked red step and neutral steps without recorded evidence.](docs/media/blocked-review.png)
+
+These screenshots and the video use invented agents in the real interface. No private sessions are shown.
+
+[Watch or download the 52-second setup walkthrough](docs/media/t3-workflow-start.mp4). Server startup begins at **0:10**, and the workflow tour starts at **0:22**. The video is silent and captioned; its terminal and browser chrome are recreated.
+
 ## Standalone workflow guide
 
 Download [agent-workflow.html](agent-workflow.html) and open it in a browser. It is one self-contained file with twelve workflow views, clickable guidance, source references and copy/download actions. Use "Choose workflow" to switch roles. Desktop details open beside a step; mobile details use a focused sheet dismissed by swiping down. No agent activity panel or sample sessions are included in the standalone guide.
@@ -41,4 +59,4 @@ The tests use temporary SQLite databases and scripted API responses. They do not
 
 ## Publication scope
 
-Only the application, workflow guide, service example and tests are tracked. Raw environment inventories, session and subagent audits, screenshots, archives, handoffs, completed plans and runtime files stay local. The guide's role workflows and links to their public source repositories are included intentionally.
+The application, workflow guide, service example, tests and selected sample screenshots and video are tracked. Raw environment inventories, session and subagent audits, other captures, archives, handoffs, completed plans and runtime files stay local. The guide's role workflows and links to their public source repositories are included intentionally.

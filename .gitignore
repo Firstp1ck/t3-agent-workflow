@@ -1,8 +1,16 @@
-# Only the reviewed application and reference files are published.
+# Only the reviewed application, reference and sample media files are published.
 /*
 !/.gitignore
 !/README.md
 !/agent-workflow.html
+!/docs/
+/docs/*
+!/docs/media/
+/docs/media/*
+!/docs/media/worker-workflow.png
+!/docs/media/step-guidance.png
+!/docs/media/blocked-review.png
+!/docs/media/t3-workflow-start.mp4
 !/t3-workflow-monitor/
 /t3-workflow-monitor/*
 !/t3-workflow-monitor/README.md
