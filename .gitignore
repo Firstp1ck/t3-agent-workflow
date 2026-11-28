@@ -3,6 +3,10 @@
 !/.gitignore
 !/README.md
 !/agent-workflow.html
+!/agent-workflow-checklist.md
+!/agent-workflow-simplified.html
+!/agent-workflow-comparison.html
+!/agent-workflow-simplified-checklist.md
 !/docs/
 /docs/*
 !/docs/media/
@@ -35,6 +39,9 @@
 !/t3-workflow-monitor/examples/firstpick/
 /t3-workflow-monitor/examples/firstpick/*
 !/t3-workflow-monitor/examples/firstpick/pack.json
+!/t3-workflow-monitor/examples/firstpick-simplified/
+/t3-workflow-monitor/examples/firstpick-simplified/*
+!/t3-workflow-monitor/examples/firstpick-simplified/pack.json
 !/t3-workflow-monitor/examples/minimal/
 /t3-workflow-monitor/examples/minimal/*
 !/t3-workflow-monitor/examples/minimal/pack.json
@@ -52,6 +59,7 @@
 !/t3-workflow-monitor/tools/
 /t3-workflow-monitor/tools/*
 !/t3-workflow-monitor/tools/extract_firstpick.py
+!/t3-workflow-monitor/tools/export_comparison.py
 
 # Active project plans remain visible; completed plans stay local.
 !/plans/

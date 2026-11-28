@@ -26,6 +26,34 @@ Download [agent-workflow.html](agent-workflow.html) and open it in a browser. It
 
 The public guide uses a purple palette and CSS background. Live monitoring can display the theme and wallpaper from your local T3 installation. No wallpaper or private theme files are bundled. GitHub reference links need internet access when opened.
 
+### Original and simplified examples
+
+Both policy snapshots are kept for comparison:
+
+- [Original guide, version 1.0.0](agent-workflow.html), with its unchanged [source pack](t3-workflow-monitor/examples/firstpick/pack.json) and [checklist](agent-workflow-checklist.md).
+- [Simplified guide, version 1.1.0](agent-workflow-simplified.html), with its [source pack](t3-workflow-monitor/examples/firstpick-simplified/pack.json) and [checklist](agent-workflow-simplified-checklist.md).
+- [Comparison diagram](agent-workflow-comparison.html): changed nodes show before/after notes directly on the workflow. On desktop, selecting a node or opening **Guide & copy** shows a floating chat bubble over the full-width diagram. Node bubbles compare the original and simplified wording. Mobile keeps the step detail sheet and inline guide. All twelve role diagrams and both standalone guides remain available.
+
+The simplified example reflects the policy changes of 28 November 2026: one agent for routine coding, specialist skills only for matching tasks, planning for substantial work, and independent review for consequential authorization, data, migration, or recovery changes. Automatic Neon review routing is removed. Both versions retain the same diagrams, role library, safety rules, review criteria and explicitly invoked workflows. These are offline reference exports; opening them does not activate a pack or change a running monitor.
+
+Regenerate the new HTML exports from the repository root:
+
+```bash
+python3 -B - <<'PY'
+import sys
+from pathlib import Path
+sys.path.insert(0, "t3-workflow-monitor")
+from assemble import export_reference
+from catalog import Catalog, load_pack
+new = load_pack(Path("t3-workflow-monitor/examples/firstpick-simplified/pack.json")).pack
+active = {"firstpick": "1.1.0"}
+export_reference(Catalog([new], active), "firstpick@1.1.0/main", Path("agent-workflow-simplified.html"))
+PY
+python3 -B t3-workflow-monitor/tools/export_comparison.py
+```
+
+Use **Download checklist** in the simplified guide to regenerate its Markdown checklist. Use your build-resource launcher for these commands when required by your environment.
+
 ## Live monitor
 
 Requires Python 3.10 or newer on Linux with Landlock ABI 3 or newer. The server uses only the Python standard library.
