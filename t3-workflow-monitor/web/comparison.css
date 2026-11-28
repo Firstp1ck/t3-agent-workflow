@@ -19,12 +19,6 @@
 #agent-workflow .comparison-note { color:var(--wf-muted); font-size:12px; }
 @media(min-width:761px) {
  #agent-workflow[data-comparison] #workflow-detail { position:fixed; z-index:30; }
- #agent-workflow[data-comparison] .workflow-options[open] { flex-basis:auto; }
- #agent-workflow .workflow-options > .comparison-guide-bubble { position:fixed; z-index:40; max-width:none; overflow-y:auto; padding:16px; border:1px solid var(--wf-line); border-radius:18px; color:var(--wf-ink); background:var(--popover); box-shadow:0 12px 36px color-mix(in srgb,var(--wf-ink) 18%,transparent); }
- #agent-workflow .workflow-options::before { content:""; position:fixed; z-index:41; width:14px; height:14px; left:var(--guide-tail-x); top:var(--guide-tail-y); transform:rotate(45deg); background:var(--popover); pointer-events:none; }
- #agent-workflow .workflow-options:not([open])::before { display:none; }
- #agent-workflow .workflow-options[data-placement="below"]::before { border-left:1px solid var(--wf-line); border-top:1px solid var(--wf-line); }
- #agent-workflow .workflow-options[data-placement="above"]::before { border-right:1px solid var(--wf-line); border-bottom:1px solid var(--wf-line); }
 }
 @media(max-width:760px) {
  #agent-workflow .comparison-pair { grid-template-columns:minmax(0,1fr); gap:12px; }

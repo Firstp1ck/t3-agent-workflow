@@ -119,6 +119,46 @@ current permanent registry. It never modifies project/global instruction files.
 No automatic corruption fallback, garbage collection or history migration exists.
 Future config schema changes must provide an explicit migration.
 
+## Fast local setup
+
+`cli.py setup` composes the existing validation and publication interfaces; it
+does not change generation v1 or the immutable reporting format. It preserves
+effective settings unless an explicit pack, workflow or source-path override is
+supplied. Optional `--project-id` scopes an explicit workflow binding; project
+paths are never used as T3 IDs. For reporting references, setup can look up one
+exact registered `workspace_root` in the selected source through a Landlock
+subprocess. Missing, ambiguous or unreadable registrations do not select an ID.
+An explicit `--project-id` takes precedence. `--no-start` skips that lookup.
+Optional `--project` installs managed blocks
+in that project's AGENTS.md/CLAUDE.md, pointing to the immutable reporting file
+and naming the selected root/child references. Other text is preserved; original
+contents are saved at `project-backups/DIGEST` before replacement. Symlink final
+components and malformed managed blocks are refused. These project backups are
+private setup artifacts, not workflow snapshots or registry entries.
+
+Under the directory lock, setup manages `setup.json` (schemaVersion 1, pid,
+identity with Linux process start ticks and boot ID, launchPort, url, fingerprint)
+and `setup.log`. The fingerprint covers the configuration generation, source
+paths, checkout path and monitor source bytes. These files never enter the HTTP
+API or offline exports. Only a matching live process identity and exact monitor
+command authorize reuse/restart/stop; pidfd signalling prevents PID reuse races.
+Missing or foreign ownership records never authorize stopping another process.
+An occupied port gets an OS-assigned alternative, not a replacement process.
+
+Setup verifies the actual page and schema-2 state response against the expected
+catalog revision. `ready` requires a connected live source; `reference-ready`
+exposes unavailable data while the page remains usable. Neither status proves
+that an agent reports workflow steps. The JSON result reports plan/marker
+observation, project changes/backups and a stop command separately. `--no-start`
+returns `configured`; `--stop` stops only the owned process without changing
+configuration or reporting blocks. Setup enables no autostart or remote access.
+
+Setup also creates a separate private local observation store and preserves
+project-local native hook/extension settings with backups. These artifacts do
+not change the immutable configuration-v1 generation or its instruction hash.
+See [local-reports-v1.md](local-reports-v1.md) for provider contracts, execution
+tokens, independent source health and observation limits.
+
 `configuration_diff` supplies an exact private CLI summary of added/removed
 versions, new ledger entries and effective-field before/after values. The publication result includes its own immutable instruction path, including for no-op setup and rollback. The CLI does not reload the mutable pointer after releasing the lock to construct that result. Doctor
 never emits this private summary. CLI `--config` precedes the command name;

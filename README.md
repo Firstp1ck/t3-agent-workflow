@@ -1,10 +1,53 @@
 # T3 agent workflow
 
-A workflow reference for agents and subagents, plus a read-only live monitor for T3 Code. The standalone guide works offline. The monitor shows agent families, runtime status and workflow progress recorded through plan markers.
+A workflow reference for agents and subagents, plus a read-only live monitor for T3 Code and standalone agents. The standalone guide works offline. The monitor shows agent families, runtime status and workflow progress recorded through plan markers.
+
+## Ask your agent to set it up
+
+> Hey setup t3-agent-workflow
+
+Point your agent at this repository. Its [setup instructions](AGENTS.md) tell it
+to run one deterministic command, install project-scoped reporting references and native lifecycle connectors, start or reuse a local monitor, and return a verified URL. Existing
+configuration and instruction content are preserved; existing instruction files
+are backed up in the private config store. No dependency installation, server
+build, API key, T3 source edit or monitor autostart is required. Setup detects a
+running Tailscale client and configures and verifies private HTTPS access,
+preserving existing Serve services. Use `--no-tailscale` for local-only setup.
+
+The command is `bash /path/to/t3-agent-workflow/setup.sh --project /path/to/your/project`.
+It prefers port 8876, selects another if occupied, and checks the served page and
+state API. Live activity, structured plans and workflow markers are reported
+separately. If live T3 data is unavailable, the agent returns a reference-ready
+page with that limitation instead of claiming working step tracking. See the
+[setup guide](docs/agent-setup.md) for custom workflows and advanced options.
+
+## Tracking model
+
+This project uses lightweight observation only. After setup, users continue
+working in their normal agent interface. Select a workflow through the existing
+source/project bindings and give agents its generated reporting instructions.
+There is no workflow runner, replacement launcher, managed step execution or
+requirement to modify T3 Code or an agent's source.
+
+The monitor keeps the agent's observed runtime state separate from reported
+workflow-step progress. Explicit reports identify steps; a turn starting or
+finishing does not identify a diagram step. Missing or partial tracking gets a
+yellow notice with the observable reason, including uncertainty when the reason
+cannot be established. Instructions improve reporting but cannot guarantee it.
+
+Live monitoring combines T3's read-only adapter with project-local Claude Code,
+Codex and Antigravity hooks and a Pi extension. Normal agent launches stay the
+same. Start a new trusted project session after setup (Pi also supports `/reload`).
+Hooks observe lifecycle events; the agent uses an injected, session-specific
+reporting command for named workflow steps. No transcripts, prompts or tool
+outputs are collected by standalone connectors. Connector installation, observed
+sessions and observed step reports are reported separately. See the
+[standalone monitoring contract](t3-workflow-monitor/schemas/local-reports-v1.md)
+for support, freshness and failure limits.
 
 ## In use
 
-Follow a parent agent and its subagents from the compact sidebar. Selecting a worker opens its role workflow, with recorded progress highlighted on the diagram.
+Choose a root task from the sidebar. Its **Lineage** card shows active subagents, with finished and failed runs under **Previous agents**. Selecting a worker opens its role workflow; parent links lead back up, and recorded progress is highlighted on the diagram.
 
 ![Worker workflow with its parent and sibling reviewer in the sidebar. Completed steps are green and the current step is yellow.](docs/media/worker-workflow.png)
 
@@ -16,7 +59,7 @@ Blocked or failed steps appear in red. Steps without recorded workflow markers s
 
 ![Reviewer workflow with a completed green step, a blocked red step and neutral steps without recorded evidence.](docs/media/blocked-review.png)
 
-These screenshots and the video use invented agents in the real interface. No private sessions are shown.
+These screenshots and the video use invented agents in the real interface and show the earlier sidebar layout. No private sessions are shown.
 
 [Watch or download the 52-second setup walkthrough](docs/media/t3-workflow-start.mp4). Server startup begins at **0:10**, and the workflow tour starts at **0:22**. The video is silent and captioned; its terminal and browser chrome are recreated.
 
@@ -32,7 +75,7 @@ Both policy snapshots are kept for comparison:
 
 - [Original guide, version 1.0.0](agent-workflow.html), with its unchanged [source pack](t3-workflow-monitor/examples/firstpick/pack.json) and [checklist](agent-workflow-checklist.md).
 - [Simplified guide, version 1.1.0](agent-workflow-simplified.html), with its [source pack](t3-workflow-monitor/examples/firstpick-simplified/pack.json) and [checklist](agent-workflow-simplified-checklist.md).
-- [Comparison diagram](agent-workflow-comparison.html): changed nodes show before/after notes directly on the workflow. On desktop, selecting a node or opening **Guide & copy** shows a floating chat bubble over the full-width diagram. Node bubbles compare the original and simplified wording. Mobile keeps the step detail sheet and inline guide. All twelve role diagrams and both standalone guides remain available.
+- [Comparison diagram](agent-workflow-comparison.html): changed nodes show before/after notes directly on the workflow. On desktop, selecting a node or opening **Guide & copy** shows a floating chat bubble over the full-width diagram. Node bubbles compare the original and simplified wording. On mobile, node details and the guide open as popups dismissed by swiping down. All twelve role diagrams and both standalone guides remain available.
 
 The simplified example reflects the policy changes of 28 November 2026: one agent for routine coding, specialist skills only for matching tasks, planning for substantial work, and independent review for consequential authorization, data, migration, or recovery changes. Automatic Neon review routing is removed. Both versions retain the same diagrams, role library, safety rules, review criteria and explicitly invoked workflows. These are offline reference exports; opening them does not activate a pack or change a running monitor.
 
@@ -86,7 +129,10 @@ python3 -B t3-workflow-monitor/cli.py doctor --smoke
 The configuration is private, with immutable activated versions and recoverable
 generations. A running server needs a checked restart to load a new generation.
 The fixture smoke check does not verify real provider plan/marker capabilities.
-Neither setup nor rollback edits agent policies, autostart or remote access.
+The fast setup command manages only a marked reporting block in the explicitly
+selected project's AGENTS.md and CLAUDE.md. Configuration/rollback commands do
+not edit policies. Neither path enables monitor autostart. Setup can configure
+private Tailscale access; configuration and rollback commands do not.
 
 ## Checks
 

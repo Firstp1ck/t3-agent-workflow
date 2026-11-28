@@ -19,13 +19,37 @@ import urllib.request
 from assemble import export_reference
 from catalog import MAX_PACK_BYTES, ValidationError, parse_pack, validate_pack
 from configuration import (ConfigurationError, ConfigurationStore,
-                           default_config_path, fallback, prepare, read_bytes, read_json, reference_catalog, selected_export, source_paths)
+                           decode_json, default_config_path, fallback, prepare, read_bytes, read_json, reference_catalog, selected_export, source_paths)
 
 
 def parser():
     root = argparse.ArgumentParser(description=__doc__)
     root.add_argument("--config", type=Path, help="explicit private config pointer; otherwise XDG user default")
     commands = root.add_subparsers(dest="command", required=True)
+    report = commands.add_parser('report', help='report explicit workflow node transitions for the exact native execution')
+    report.add_argument('--provider', required=True, choices=['claude', 'codex', 'antigravity', 'pi'])
+    report.add_argument('--session', required=True)
+    report.add_argument('--run', required=True)
+    report.add_argument('--project', required=True, type=Path)
+    report.add_argument('--workflow', required=True)
+    report.add_argument('--steps', required=True, help='JSON object of node IDs to canonical states')
+    hook = commands.add_parser('_hook', help=argparse.SUPPRESS)
+    hook.add_argument('--provider', required=True, choices=['claude', 'codex', 'antigravity', 'pi'])
+    hook.add_argument('--event', required=True, choices=['start', 'stop', 'waiting', 'error', 'close'])
+    hook.add_argument('--project', required=True, type=Path)
+    hook.add_argument('--workflow', help=argparse.SUPPRESS)
+    setup = commands.add_parser('setup', help='configure, install project reporting and start/reuse a verified local monitor')
+    setup.add_argument('--pack', type=Path, action='append', default=[], help='explicit workflow pack to activate')
+    setup.add_argument('--workflow', help='explicit root workflow binding; existing defaults otherwise')
+    setup.add_argument('--project', type=Path, help='install scoped reporting references in this project\'s AGENTS.md and CLAUDE.md')
+    setup.add_argument('--project-id', help='exact T3 project ID when binding an explicit workflow to one project')
+    setup.add_argument('--userdata', type=Path, help='explicit T3 userdata directory; configured or standard path otherwise')
+    setup.add_argument('--database', type=Path, help='explicit T3 projection database')
+    setup.add_argument('--port', type=int, default=8876, help='preferred loopback port; occupied ports get an OS-assigned alternative')
+    setup.add_argument('--no-tailscale', action='store_true', help='keep setup local; remove only its unchanged owned Serve route')
+    setup.add_argument('--tailscale-port', type=int, help='specific tailnet HTTPS port; never replace an existing service')
+    setup.add_argument('--no-start', action='store_true', help='configure and install reporting without starting a process')
+    setup.add_argument('--stop', action='store_true', help='stop only the verified setup-owned monitor')
     for name in ("validate", "configure"):
         command = commands.add_parser(name)
         command.add_argument("--pack", type=Path, action="append", default=[], help="enable and make this draft's version active")
@@ -223,6 +247,28 @@ def doctor(args):
 def main(argv=None):
     args = parser().parse_args(argv)
     try:
+        if args.command in ('report', '_hook'):
+            import reports
+            store = ConfigurationStore((args.config or default_config_path()).expanduser().absolute())
+            if args.command == 'report':
+                if len(args.steps.encode()) > reports.MAX_INPUT:
+                    raise ValueError('report input exceeds byte limit')
+                updates = reports.report_steps(store.load().catalog, args.workflow, decode_json(args.steps))
+                record, _ = reports.write(store.root / 'live.sqlite', args.provider, args.session, args.project,
+                                          'report', run=args.run, updates=updates)
+                print(json.dumps({'status': 'reported', 'run': record['run'], 'stepCount': len(updates)}))
+            else:
+                raw = sys.stdin.buffer.read(reports.MAX_INPUT + 1)
+                if len(raw) > reports.MAX_INPUT:
+                    raise ValueError('hook input exceeds byte limit')
+                command = [sys.executable, '-B', str(Path(__file__).resolve()), '--config', str(store.path)]
+                print(json.dumps(reports.hook(store.root / 'live.sqlite', args.provider, args.event,
+                                             decode_json(raw), args.project, command, args.workflow)))
+            return 0
+        if args.command == 'setup':
+            from setup import setup
+            print(json.dumps(setup(args), sort_keys=True))
+            return 0
         if args.command == "doctor":
             report = probe(args) if args._probe else doctor(args)
             print(json.dumps(report, sort_keys=True))
@@ -264,12 +310,14 @@ def main(argv=None):
         report["restartRequired"] = bool(report["changed"])
         print(json.dumps(report, sort_keys=True))
         return 0
-    except (ValueError, OSError, RecursionError, subprocess.SubprocessError) as exc:
+    except (ValueError, OSError, sqlite3.Error, RecursionError, subprocess.SubprocessError) as exc:
         # OSError strings can contain private paths. Validation errors already use
         # bounded identifiers, but arbitrary JSON/parser errors must stay private.
         message = str(exc) if isinstance(exc, ConfigurationError) else "validation, file access or bounded subprocess operation failed"
         if isinstance(exc, ValidationError):
             message = str(exc)
+        if args.command in ('report', '_hook') and type(exc) is ValueError:
+            message = 'local observation rejected: ' + str(exc)
         print("workflow: " + message, file=sys.stderr)
         return 1
 

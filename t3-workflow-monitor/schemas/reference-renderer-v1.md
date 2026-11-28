@@ -79,6 +79,14 @@ The controller has these methods and properties:
   The assembled mobile controller belongs to the page lifetime; replace the whole
   page for a new catalog rather than mounting another controller over it.
 
+The shared `workflowMobileSheet` controller also hosts Guide & copy, State colors
+and Agent facts & plan on screens up to 760px wide. These panels use anchored
+popovers on desktop and the same focused, scrollable modal sheet as node details
+on mobile. Swipe down at least 80px from the handle or heading to dismiss; Close,
+Escape and tapping the backdrop also dismiss. Closing restores the panel to its
+original disclosure and returns focus to its trigger. Completed swipe dismissal
+does not fire when the gesture is cancelled or shorter than the threshold.
+
 Events on `root` are `workflow:changed` with `{id, reference}`, `workflow:detail`
 with `{nodeId}`, `workflow:closed`, and `workflow:layout`. User reference navigation
 also updates `#workflow/<full-reference>`. Original short workflow-ID hashes resolve

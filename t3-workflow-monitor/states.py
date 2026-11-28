@@ -4,7 +4,7 @@ STATES = {
     'pending': {'label': 'Pending', 'symbol': '○', 'tone': 'neutral'},
     'queued': {'label': 'Queued', 'symbol': '◷', 'tone': 'blue'},
     'ongoing': {'label': 'Running', 'symbol': '▶', 'tone': 'yellow'},
-    'waiting': {'label': 'Waiting', 'symbol': 'Ⅱ', 'tone': 'yellow'},
+    'waiting': {'label': 'Waiting', 'symbol': '◌', 'tone': 'grey'},
     'blocked': {'label': 'Blocked', 'symbol': '⊘', 'tone': 'red'},
     'finished': {'label': 'Completed', 'symbol': '✓', 'tone': 'green'},
     'failed': {'label': 'Failed', 'symbol': '×', 'tone': 'red'},
@@ -24,6 +24,7 @@ RUN_IMPACTS = frozenset({'waiting', 'blocked', 'failed', 'interrupted', 'cancell
 # Each tuple is (dark border/text, dark fill, light border/text, light fill).
 PALETTE = {
     'neutral': ('#b7adc5', '#383142', '#655b73', '#eeeaf3'),
+    'grey': ('#9a9ca9', '#30313a', '#626571', '#ededf0'),
     'blue': ('#91b9f4', '#283e5c', '#245a9b', '#e4efff'),
     'yellow': ('#d5ad66', '#57462c', '#8f5f00', '#fff0cc'),
     'red': ('#ed818b', '#592e3c', '#c42f2f', '#fce0e4'),

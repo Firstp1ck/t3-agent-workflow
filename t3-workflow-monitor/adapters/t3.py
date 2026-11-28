@@ -284,6 +284,7 @@ class RunInfo:
     status: str
     provider: str | None
     model: str | None
+    completed_at: str | None = None
 
 
 @dataclass
@@ -472,14 +473,18 @@ def budget_order(selection: FamilySelection) -> list[str]:
 
 def load_thread_details(conn: sqlite3.Connection, ids: list[str]) -> dict[str, dict[str, Any]]:
     model = json_text("payload_json", "$.modelSelection.model")
+    columns = {row[1] for row in conn.execute('PRAGMA table_info(orchestration_v2_projection_threads)')}
+    until = 'snoozed_until' if 'snoozed_until' in columns else json_text('payload_json', '$.snoozedUntil')
+    since = 'snoozed_at' if 'snoozed_at' in columns else json_text('payload_json', '$.snoozedAt')
+    settled = 'settled_override' if 'settled_override' in columns else json_text('payload_json', '$.settledOverride')
     details: dict[str, dict[str, Any]] = {}
     for part in chunks(ids):
         rows = conn.execute(
-            f"SELECT thread_id, project_id, title, default_provider, created_at, updated_at, {model} "
+            f"SELECT thread_id, project_id, title, default_provider, created_at, updated_at, {model}, {until}, {since}, {settled} "
             f"FROM orchestration_v2_projection_threads WHERE thread_id IN ({placeholders(len(part))})",
             part,
         )
-        for thread_id, project_id, title, provider, created_at, updated_at, model_name in rows:
+        for thread_id, project_id, title, provider, created_at, updated_at, model_name, snoozed_until, snoozed_at, settled_override in rows:
             details[thread_id] = {
                 "project_id": project_id,
                 "title": clean_text(title, MAX_TITLE),
@@ -487,6 +492,9 @@ def load_thread_details(conn: sqlite3.Connection, ids: list[str]) -> dict[str, d
                 "created_at": clean_timestamp(created_at),
                 "updated_at": clean_timestamp(updated_at),
                 "model": clean_text(model_name, MAX_LABEL),
+                "snoozed_until": clean_timestamp(snoozed_until),
+                "snoozed_at": clean_timestamp(snoozed_at),
+                "settled_override": settled_override if settled_override in ('active', 'settled') else None,
             }
     return details
 
@@ -584,6 +592,8 @@ def load_current_runs(conn: sqlite3.Connection, ids: list[str]) -> tuple[dict[st
     Rows with a non-text run ID or a non-integer ordinal are skipped.
     """
     model = json_text("payload_json", "$.modelSelection.model")
+    columns = {row[1] for row in conn.execute('PRAGMA table_info(orchestration_v2_projection_runs)')}
+    completed = 'completed_at' if 'completed_at' in columns else 'NULL'
     live = sorted(RUN_CURRENT_ACTIVE)
     live_marks = placeholders(len(live))
     picks: dict[str, dict[str, tuple[int, RunInfo]]] = {}
@@ -592,8 +602,8 @@ def load_current_runs(conn: sqlite3.Connection, ids: list[str]) -> tuple[dict[st
     for part in chunks(ids):
         marks = placeholders(len(part))
         rows = conn.execute(
-            "SELECT thread_id, ordinal, run_id, status, provider, model_name, latest_rank, max_queued FROM ("
-            f"  SELECT thread_id, ordinal, run_id, status, provider, {model} AS model_name, "
+            "SELECT thread_id, ordinal, run_id, status, provider, model_name, completed_at, latest_rank, max_queued FROM ("
+            f"  SELECT thread_id, ordinal, run_id, status, provider, {model} AS model_name, {completed} AS completed_at, "
             "    ROW_NUMBER() OVER (PARTITION BY thread_id ORDER BY ordinal DESC) AS latest_rank, "
             f"    ROW_NUMBER() OVER (PARTITION BY thread_id, status IN ({live_marks}) ORDER BY ordinal DESC) AS class_rank, "
             "    MAX(CASE WHEN status = 'queued' THEN ordinal END) OVER (PARTITION BY thread_id) AS max_queued "
@@ -602,12 +612,12 @@ def load_current_runs(conn: sqlite3.Connection, ids: list[str]) -> tuple[dict[st
             f") WHERE latest_rank = 1 OR (class_rank = 1 AND status IN ({live_marks}))",
             (*live, *part, *live),
         )
-        for thread_id, ordinal, run_id, status, provider, model_name, latest_rank, max_queued in rows:
+        for thread_id, ordinal, run_id, status, provider, model_name, completed_at, latest_rank, max_queued in rows:
             rid = clean_id(run_id)
             if rid is None:
                 malformed = True
                 continue
-            info = RunInfo(rid, clean_status_token(status), provider, clean_text(model_name, MAX_LABEL))
+            info = RunInfo(rid, clean_status_token(status), provider, clean_text(model_name, MAX_LABEL), clean_timestamp(completed_at))
             slot = picks.setdefault(thread_id, {})
             if latest_rank == 1:
                 slot["latest"] = (ordinal, info)
@@ -836,15 +846,38 @@ def link_subagents(rows: list[SubagentRow], shells: dict[str, ThreadShell]) -> t
 
 def build_agent(*, agent_id, parent_id, title, project, project_id, lineage_kind,
                 run_id, provider_raw, model, status, runtime_status, activity, reason,
-                plan, run_impact, updated_at, created_at=None, waiting=False):
+                plan, run_impact, updated_at, created_at=None, waiting=False, snoozed_until=None, settled_override=None):
     provider, label = provider_identity(provider_raw)
     return {"id": agent_id, "parentId": parent_id, "lineageKind": lineage_kind,
             "projectId": clean_id(project_id), "runId": run_id, "runtimeRole": None,
             "title": title, "project": project, "provider": provider, "providerLabel": label,
             "model": model or "Unknown", "status": status, "runtimeStatus": runtime_status,
             "executionState": execution_state(runtime_status, waiting=waiting),
+            "snoozedUntil": snoozed_until,
+            "settledOverride": settled_override,
             "activity": activity, "reason": reason, "createdAt": created_at, "updatedAt": updated_at,
             "planAvailability": plan.availability, "runImpact": run_impact, "_steps": plan.steps}
+
+
+def observed_snooze_until(detail: dict, run: RunInfo | None, waiting: bool) -> str | None:
+    """Keep a valid snooze unless the current run needs attention or finished after it."""
+    until = detail.get('snoozed_until')
+    if not until or waiting:
+        return None
+    try:
+        wake = datetime.fromisoformat(until.replace('Z', '+00:00'))
+        since = datetime.fromisoformat(detail['snoozed_at'].replace('Z', '+00:00')) if detail.get('snoozed_at') else None
+        ended = datetime.fromisoformat(run.completed_at.replace('Z', '+00:00')) if run and run.completed_at else None
+    except ValueError:
+        return None
+    if any(stamp is not None and stamp.tzinfo is None for stamp in (wake, since, ended)):
+        return None
+    if run and run.status in ('completed', 'failed'):
+        if ended and since and ended > since:
+            return None
+        if run.status == 'failed' and (not ended or not since):
+            return None
+    return until
 
 
 def read_snapshot(conn: sqlite3.Connection) -> Snapshot:
@@ -961,6 +994,8 @@ def read_snapshot(conn: sqlite3.Connection) -> Snapshot:
             activity=activity, reason=reason, plan=plan,
             run_impact='waiting' if tid in blocking else execution_state(run.status) if run and execution_state(run.status) in RUN_IMPACTS else None,
             waiting=tid in blocking,
+            snoozed_until=observed_snooze_until(detail, run, tid in blocking),
+            settled_override=detail.get('settled_override'),
             created_at=detail.get("created_at"),
             updated_at=detail.get("updated_at") or shells[tid].updated_at,
         )

@@ -340,7 +340,7 @@ class NormalizationTests(FixtureCase):
         self.assertNotIn("/private/root", dumped)
         allowed = {"id", "parentId", "title", "project", "provider", "providerLabel", "model", "runtimeRole",
                    "status", "runtimeStatus", "executionState", "activity", "reason", "runId", "projectId", "lineageKind",
-                   "reportedProgress", "taskPlan", "createdAt", "updatedAt", "workflow", "diagnostics", "runImpact", "previewTruncated", "planAvailability"}
+                   "reportedProgress", "taskPlan", "createdAt", "updatedAt", "workflow", "diagnostics", "runImpact", "previewTruncated", "planAvailability", "snoozedUntil", "settledOverride"}
         for agent in snapshot(self.fx).agents:
             self.assertEqual(set(agent), allowed)
 

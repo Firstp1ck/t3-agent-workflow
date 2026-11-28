@@ -4,7 +4,25 @@ A local, read-only page that shows which T3 agents are running, which subagents 
 
 ## Start and stop
 
-From this directory, run:
+For agent-assisted setup, ask **“Hey setup t3-agent-workflow”** and have the agent
+follow [AGENTS.md](../AGENTS.md). One command preserves configuration, installs
+project reporting references with backups, starts/reuses its own monitor and
+verifies the URL:
+
+```bash
+bash ../setup.sh --project /path/to/your/project
+```
+
+The JSON result distinguishes a live `ready` page from `reference-ready` when
+no observed live source is available. Structured-plan and marker observation are separate
+checks. The result includes an ownership-checked stop command. Setup creates no
+service or monitor autostart and changes no global policies or T3 source. With a
+running Tailscale client, it configures a private HTTPS Serve route, verifies the
+page and state API, and returns that URL plus `localUrl`. It preserves existing
+services; `--no-tailscale` keeps setup local. See the
+[setup guide](../docs/agent-setup.md) for the reporting files and advanced options.
+
+For a foreground monitor without configuration or reporting installation, run:
 
 ```bash
 ./start.sh
@@ -12,7 +30,7 @@ From this directory, run:
 
 Open <http://127.0.0.1:8876> in a browser or T3's Browser panel. Ctrl+C stops a foreground launch. The script installs no service or autostart, and the monitor writes no files. If another process owns the port, choose another port or arrange an authorized restart of the process you own.
 
-The monitor can start before T3 Code. It retries unavailable data while the page is open. Live activity requires a readable T3 database; closing T3 can make that data unavailable.
+The monitor can start before T3 Code. It retries unavailable data while the page is open. T3 activity requires a readable T3 database. Standalone events use the private local report store created by setup; closing T3 does not prevent those reports.
 
 ### Optional Hyprland autostart
 
@@ -59,8 +77,9 @@ SQLite is opened with `mode=ro` and `query_only`, so the monitor never creates a
 
 See the [agent setup guide](../docs/agent-setup.md) for fresh-clone commands and
 complete authoring, bindings, version pinning, reporting and migration guidance.
-The CLI commands are `validate`, `configure`, `configure --rollback`, `doctor`
-and `export`; serving remains `start.sh` or direct `monitor.py`.
+The CLI commands are `setup`, `validate`, `configure`, `configure --rollback`,
+`doctor`, `report` and `export`. Setup manages its own background monitor; foreground
+serving remains `start.sh` or direct `monitor.py`.
 
 ```bash
 python3 -B cli.py validate --pack examples/minimal/pack.json
@@ -113,11 +132,13 @@ This reads T3's internal database schema, which has no stability promise. It was
 
 On phones up to 760 px wide, the top **Agents** button opens the full-width agent list. Select an agent to return to its workflow, or use Close or Escape to dismiss the list. Desktop shows the sidebar and workflow together.
 
-The sidebar has independently collapsible **Working** (running or blocked) and **Settled** (finished, failed or unknown) sections. Opening or closing either section never changes the selected agent; polling and lifecycle changes preserve section expansion and selection. Roots and each parent’s children sort by creation time, newest first, with unknown dates last and a stable identity tie-breaker. Activity does not change their order. The sidebar follows T3’s active wallpaper and palette with compact monospace rows, project metadata and status labels. Each row shows its title and current lifecycle status, with a child count when applicable. Expand its arrow to open a dropdown of child agents; the agent list fills the available sidebar height and scrolls as one tree. The display-limit notice stays at the bottom. Select the parent to enable its child rows; deeper descendants follow the same rule. Breadcrumb buttons above the selected title lead back up. Children and siblings stay in the sidebar so large families do not push the workflow down the page. Delegation guidance offers a single button to reveal matching children in the sidebar.
+The sidebar keeps completed and other inactive, unsettled root sessions visible in its main list. **Working** (running or blocked), **Settled** (explicitly settled by T3), and **Snoozed** are independently collapsible sections pinned to the bottom. Working is expanded by default; Settled and Snoozed start collapsed. Completing a run never settles its session. Snoozed uses T3's observed wake time and takes precedence while that time is in the future, followed by explicit settlement, then working activity. Opening or closing a section never changes the selected agent; polling and lifecycle changes preserve section expansion and selection. Rows show the project, title, lifecycle status and child count. Each section scrolls its own list while the headings and display-limit notice stay accessible.
+
+The selected task's **Lineage** card shows its active direct subagents with provider, state and age. Finished, failed, interrupted and unknown agents appear under the collapsed **Previous agents** disclosure. Select a child to open its workflow and its own lineage; parent links and breadcrumbs lead back up. Delegation guidance reveals matching children in this card. Roots and children sort by creation time, newest first, with unknown dates last and a stable identity tie-breaker. Activity does not change their order. Lists have bounded scrolling, and polling preserves selection, disclosure state and keyboard focus, including when an active child finishes. Children whose parent is absent remain accessible under **Unlinked agents**, with the missing relationship explained. The card sits beside the selected workflow's context on wide screens and stacks below it on smaller screens.
 
 The selected agent's summary shows its project, provider, model and activity when available. Open **Agent facts & plan** for lifecycle, source, project/run IDs, evidence diagnostics and the bounded structured-plan preview. A completed turn does not establish that the workflow is finished. A parent stays Working while a child is active.
 
-A workflow card turns green for recorded completion, yellow for recorded activity or waiting, or red for recorded blocked/failed status. The current run can overlay its own waiting, failure, interruption or cancellation on reported active steps. Other cards keep their phase styling without inventing progress. Reported queued, active, waiting, blocked, failed and interrupted positions each have a **Locate** button. With no markers, the page describes the reference binding or missing evidence instead of inventing a start or finish.
+A workflow card turns green for recorded completion, yellow for recorded activity, muted grey for waiting, or red for recorded blocked/failed status. The current run can overlay its own waiting, failure, interruption or cancellation on reported active steps. Other cards keep their phase styling without inventing progress. Reported queued, active, waiting, blocked, failed and interrupted positions each have a **Locate** button. With no markers, the page describes the reference binding or missing evidence instead of inventing a start or finish.
 
 All ten states are supported in reported plan steps and agent execution badges:
 
@@ -126,7 +147,7 @@ All ten states are supported in reported plan steps and agent execution badges:
 | Pending | Neutral, open circle |
 | Queued | Blue, clock |
 | Running | Yellow, play symbol |
-| Waiting | Yellow, pause symbol |
+| Waiting | Muted grey, dotted circle |
 | Blocked | Red, blocked symbol |
 | Completed | Green, check mark |
 | Failed | Red, cross |
@@ -137,8 +158,9 @@ All ten states are supported in reported plan steps and agent execution badges:
 Unknown evidence stays neutral. Each agent row shows a colored state label and
 symbol beside its project. The selected agent and open step guidance
 also show state badges. Expand **State colors** for the full legend. The sidebar
-badge describes the agent's own execution, while Working/Settled describes family
-activity: a completed parent can remain Working while a child runs.
+badge shows Waiting when the parent's own run has completed but children remain
+active. The family stays in Working until they finish; own-run facts and step
+evidence retain their recorded values.
 
 The progress legend lists these colors beside the selected agent. A yellow notice
 explains missing or partial tracking: no recorded run, an absent/empty/unreadable
@@ -150,10 +172,13 @@ notice clears when complete, usable step reports are available. Pending and
 explicitly skipped steps count as reported. Missing reports cannot establish
 whether a workflow is being followed or a branch is unused; the notice states
 that uncertainty. The page shows a valid marker for the configured workflow.
-Shared reporting
-instructions improve adoption, but remain advisory: deterministic execution
-tracking requires the runtime to own workflow node identities and transitions.
-An agent running or finishing a turn does not identify which reference step ran.
+Shared reporting instructions improve adoption, but remain advisory. This project
+uses the [lightweight tracking model](../README.md#tracking-model): users keep
+their normal agent interface, and the monitor observes reports without scheduling
+steps. Deterministic execution tracking and workflow runners are outside its
+scope. An agent running or finishing a turn does not identify which reference
+step ran. Live observations currently come from T3; standalone provider connectors
+are not implemented.
 
 Click a card for guidance and copy actions. Desktop guidance opens beside the card. On phones it opens in a focused sheet over the dimmed page. Swipe down from the handle or heading to dismiss; Close and Escape also work. Longer guidance scrolls inside the sheet. Agent facts stay in their disclosure; there is no separate agent or connection sheet.
 
@@ -216,7 +241,7 @@ Reviewer plan:
 [workflow:reviewer/role-gate] Decide whether the evidence holds        blocked
 ```
 
-These markers are a convention for your own agent instructions. The CLI generates a deterministic reporting file and prints its path; it never installs that file into your policies. Each run needs the full structured plan, one entry per node, updated in place on retries. Copy these reporting instructions and the assigned workflow into each child brief. Provider plan-tool names and capabilities can be unknown.
+These markers are a convention for your own agent instructions. The CLI generates a deterministic reporting file and prints its path. `setup --project` installs a scoped reference to it with the selected root/child defaults; `configure` only generates the file. Each run needs the full structured plan, one entry per node, updated in place on retries. Copy these reporting instructions and the assigned workflow into each child brief. Provider plan-tool names and capabilities can be unknown.
 
 ## Checks
 
@@ -224,10 +249,13 @@ These markers are a convention for your own agent instructions. The CLI generate
 python3 -B -m unittest discover -s tests -v   # backend, real SQLite fixtures and the Landlock CLI
 python3 -B tests/verify_ui.py                 # assembled-live browser fixtures
 python3 -B tests/verify_sidebar_ui.py         # creation ordering and independent sections
+python3 -B tests/verify_lineage_ui.py         # active/history subagents and nested navigation
 python3 -B tests/verify_standalone_ui.py      # 43 offline reference browser fixtures
 python3 -B tests/verify_configured_ui.py      # CLI -> Landlock/SQLite/HTTP -> browser
 python3 -B tests/verify_progress_ui.py        # status colors and missing-evidence guidance
 python3 -B tests/verify_states_ui.py          # all ten states in diagrams and sidepanels
+python3 -B tests/verify_tracking_ui.py        # yellow explanations and recovery
+python3 -B tests/verify_setup_ui.py           # one-command setup -> real live page
 ```
 
 Backend checks require the pinned development dependency in `requirements-schema-dev.txt` for JSON Schema parity; runtime serving and CLI commands do not. Install it in a development virtual environment with `python3 -m pip install -r requirements-schema-dev.txt`.
@@ -240,7 +268,14 @@ The adapter depends on T3's internal projection schema and indexes. Inconsistent
 
 ## Private Tailscale access
 
-Start the monitor with the one HTTPS origin that Tailscale Serve will use:
+Agent-assisted `setup` detects a running client and handles the private HTTPS
+proxy and exact origin automatically. `--tailscale-port PORT` selects an exact
+HTTPS port; otherwise it chooses a free one. Its stop command removes only the
+unchanged route it owns. `tailscale.status: ready` means the HTTPS page and state
+API passed verification, independently of workflow tracking.
+
+For a manually managed foreground monitor, start it with the one HTTPS origin
+that Tailscale Serve will use:
 
 ```bash
 ./start.sh --tailscale-origin https://example-host.example-tail.ts.net:8876
@@ -255,3 +290,12 @@ sudo tailscale serve --bg --https=8876 --yes http://127.0.0.1:8876
 Open https://example-host.example-tail.ts.net:8876/ from a device connected to the tailnet and permitted by its access policy. Serve provides HTTPS and tailnet access; the monitor itself stays on `127.0.0.1:8876`. Normal top-level page navigation from another site or app is accepted, so links open correctly. Other Host/Origin values, cross-site fetches and embedded navigation remain rejected; live API requests must come from the monitor page. There is no wildcard allowlist or public Funnel.
 
 Inspect with `tailscale serve status`. To remove only this proxy, run `sudo tailscale serve --https=8876 off`. The background Serve setting persists, but the monitor must also be running with `--tailscale-origin`; automatic monitor startup is optional as described above.
+
+## Standalone live sessions
+
+Setup also installs preserving project-local lifecycle hooks for Claude Code,
+Codex and Antigravity and a Pi extension. Start a trusted session normally after
+setup; the connector supplies the execution-specific report command. Named steps
+need explicit reports, regardless of lifecycle status. See the
+[local report contract](schemas/local-reports-v1.md) and
+[setup guide](../docs/agent-setup.md#normal-use-after-setup).

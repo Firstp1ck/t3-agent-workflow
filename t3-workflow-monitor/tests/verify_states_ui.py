@@ -18,7 +18,7 @@ CASES = [
     ('pending', 'Pending', None, '#b7adc5', '#383142', '#655b73', '#eeeaf3'),
     ('queued', 'Queued', 'queued', '#91b9f4', '#283e5c', '#245a9b', '#e4efff'),
     ('running', 'Running', 'ongoing', '#d5ad66', '#57462c', '#8f5f00', '#fff0cc'),
-    ('waiting', 'Waiting', 'waiting', '#d5ad66', '#57462c', '#8f5f00', '#fff0cc'),
+    ('waiting', 'Waiting', 'waiting', '#9a9ca9', '#30313a', '#626571', '#ededf0'),
     ('blocked', 'Blocked', 'blocked', '#ed818b', '#592e3c', '#c42f2f', '#fce0e4'),
     ('completed', 'Completed', 'finished', '#6db991', '#254b3d', '#16794a', '#e0f2e8'),
     ('failed', 'Failed', 'failed', '#ed818b', '#592e3c', '#c42f2f', '#fce0e4'),
@@ -87,19 +87,19 @@ def main():
             browser.viewport(1440, 1040)
             browser.call('Page.navigate', {'url': f'http://127.0.0.1:{server.server_port}/'})
             browser.wait("window.liveWorkflow && document.getElementById('connection-status').textContent==='Live'")
-            browser.ev("document.querySelector('.family-toggle').click()")
-            browser.wait("document.querySelectorAll('.agent-row').length===11")
+            browser.ev("document.getElementById('lineage-previous-toggle').click()")
+            browser.wait("document.querySelectorAll('.agent-row,.lineage-agent').length===11")
             check('legend includes every state and unknown', "document.querySelectorAll('#progress-legend .state-badge').length===11")
             for appearance, offset in [('dark', 3), ('light', 5)]:
                 browser.ev('document.documentElement.dataset.appearance=' + json.dumps(appearance))
                 browser.ev("document.documentElement.style.removeProperty('--background')")
                 for case in CASES:
                     raw, label, progress, *_ = case
-                    row = 'document.querySelector(' + json.dumps(f'.agent-row[data-agent-id="t3-local:subagent:{raw}"]') + ')'
+                    row = 'document.querySelector(' + json.dumps(f'.lineage-agent[data-agent-id="t3-local:subagent:{raw}"]') + ')'
                     shape = 'document.querySelector(' + json.dumps(f'.node-shape[data-node="{raw}"]') + ')'
                     expected_color = rgb(case[offset])
                     expected_fill = rgb(case[offset + 1])
-                    check(appearance + ' ' + label + ' sidebar badge and row highlight', row + '.querySelector(".state-badge").textContent.includes(' + json.dumps(label) + ') && getComputedStyle(' + row + ').borderLeftColor===' + json.dumps(expected_color))
+                    check(appearance + ' ' + label + ' lineage badge and row highlight', row + '.querySelector(".state-badge").textContent.includes(' + json.dumps(label) + ') && getComputedStyle(' + row + ').borderLeftColor===' + json.dumps(expected_color))
                     browser.ev(shape + ".style.transition='none'")
                     if progress:
                         check(appearance + ' ' + label + ' diagram color', shape + '.dataset.progress===' + json.dumps(progress) + ' && getComputedStyle(' + shape + ').fill===' + json.dumps(expected_fill))
@@ -127,11 +127,12 @@ def main():
             browser.wait("document.querySelector('#agent-state .state-badge').dataset.state==='ongoing'")
             browser.viewport(390, 844)
             browser.ev("document.getElementById('show-agents').click()")
-            check('mobile sidebar fits and retains state colors', "document.documentElement.scrollWidth<=innerWidth && getComputedStyle(document.querySelector('.agent-row[data-agent-id=\"t3-local:subagent:running\"]')).borderLeftColor==='rgb(213, 173, 102)'")
+            check('mobile root sidebar fits and excludes subagent rows', "document.documentElement.scrollWidth<=innerWidth && document.querySelectorAll('#agent-sidebar [data-agent-id]').length===1")
             shot('states-mobile-sidebar.png')
-            browser.ev("document.getElementById('agent-list').scrollTop=1000;document.querySelector('.family-children').scrollTop=1000")
-            shot('states-mobile-sidebar-settled.png')
-            browser.ev("document.getElementById('close-agents').click();agentWorkflow.openNode('failed',true)")
+            browser.ev("document.getElementById('close-agents').click();document.getElementById('lineage-overview').scrollIntoView({block:'start'})")
+            check('mobile lineage retains subagent state colors', "getComputedStyle(document.querySelector('.lineage-agent[data-agent-id=\"t3-local:subagent:running\"]')).borderLeftColor==='rgb(213, 173, 102)' && document.documentElement.scrollWidth<=innerWidth")
+            shot('states-mobile-lineage.png')
+            browser.ev("agentWorkflow.openNode('failed',true)")
             browser.wait("document.getElementById('mobile-detail-sheet').open")
             check('mobile step sheet shows failed state', "document.querySelector('#detail-state .state-badge').dataset.state==='failed' && document.documentElement.scrollWidth<=innerWidth")
             shot('states-mobile-guidance.png')

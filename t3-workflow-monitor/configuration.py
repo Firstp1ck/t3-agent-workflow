@@ -72,8 +72,13 @@ def _pairs(pairs):
 
 def read_json(path: Path, maximum=MAX_CONFIG_BYTES):
     raw = read_bytes(path, maximum)
+    return decode_json(raw)
+
+
+def decode_json(raw):
+    """Decode strict UTF-8 JSON, including native settings and report boundaries."""
     try:
-        return json.loads(raw.decode("utf-8"), object_pairs_hook=_pairs,
+        return json.loads(raw.decode("utf-8") if isinstance(raw, bytes) else raw, object_pairs_hook=_pairs,
                           parse_constant=_nonfinite)
     except (UnicodeError, ValueError, RecursionError) as exc:
         raise ConfigurationError("invalid configuration JSON") from exc

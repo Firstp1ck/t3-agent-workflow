@@ -30,6 +30,9 @@
     for(const agent of value.agents) {
       if(!object(agent) || !validIdentity(agent.id) || seen.has(agent.id) || (agent.parentId!==null && !validIdentity(agent.parentId)) || !['root','fork','subagent'].includes(agent.lineageKind) || agent.runtimeRole!==null || !statuses.has(agent.status) || (agent.executionState!==undefined && !progressStates.has(agent.executionState)) || (agent.projectId!==null && !validRawID(agent.projectId)) || (agent.runId!==null && !validRawID(agent.runId)) || !['absent','inspected','unreadable'].includes(agent.planAvailability) || (agent.runImpact!==null && !runImpacts.has(agent.runImpact)))throw new MonitorError('Invalid agent identity or observation');
       if(agent.createdAt!=null && (typeof agent.createdAt!=='string' || agent.createdAt.length>64))throw new MonitorError('Invalid creation timestamp');
+      if(agent.snoozedUntil!=null && (typeof agent.snoozedUntil!=='string' || agent.snoozedUntil.length>64))throw new MonitorError('Invalid snooze timestamp');
+      if(agent.settledOverride!=null && !['active','settled'].includes(agent.settledOverride))throw new MonitorError('Invalid settlement state');
+      if(agent.observation!==undefined && (!object(agent.observation) || !['local-report','t3'].includes(agent.observation.kind) || typeof agent.observation.stale!=='boolean' || !['start','stop','waiting','error','close','report','snapshot'].includes(agent.observation.event)))throw new MonitorError('Invalid observation provenance');
       if(!object(agent.workflow) || !resolutions.has(agent.workflow.resolution) || !object(agent.reportedProgress) || Object.keys(agent.reportedProgress).length>256 || !Array.isArray(agent.diagnostics) || agent.diagnostics.length>4 || !Array.isArray(agent.taskPlan) || agent.taskPlan.length>25 || typeof agent.previewTruncated!=='boolean')throw new MonitorError('Invalid workflow evidence');
       for(const field of ['requestedRef','resolvedRef'])if(agent.workflow[field]!==null && (typeof agent.workflow[field]!=='string' || agent.workflow[field].length>83 || !workflowRef.test(agent.workflow[field])))throw new MonitorError('Invalid workflow reference');
       if(['none','invalid-marker','ambiguous-marker','unresolved-marker'].includes(agent.workflow.resolution) && agent.workflow.resolvedRef!==null)throw new MonitorError('Invalid workflow resolution');
@@ -52,71 +55,105 @@
     if(key)for(const candidate of host.querySelectorAll('[data-focus-key]'))if(candidate.dataset.focusKey===key){candidate.focus({preventScroll:true});break;}
   }
   let data=null, selected=null, error=null, catalogChanged=false;
-  const groupOpen={working:true,settled:false};
+  const groupOpen={working:true,settled:false,snoozed:false};
   let renderedAgent=null, renderedRun=null, lastExplicit=null, held=null, applying=false, referenceOverride=false, detailNode=null;
-  const expanded=new Set(), signatures=new Map();
+  const previousOpen=new Set(), signatures=new Map();
   function changed(key,value) {const signature=JSON.stringify(value);if(signatures.get(key)===signature)return false;signatures.set(key,signature);return true;}
   function agentsByID(){return new Map((data?.agents || []).map(agent=>[agent.id,agent]));}
   function createdTime(agent){const time=typeof agent.createdAt==='string'?Date.parse(agent.createdAt):NaN;return Number.isFinite(time)?time:-Infinity;}
   const newestFirst=(a,b)=>(createdTime(b)-createdTime(a)) || (a.id<b.id?-1:a.id>b.id?1:0);
   function children(id){return (data?.agents || []).filter(agent=>agent.parentId===id).sort(newestFirst);}
+  function roots(byID=agentsByID()){return (data?.agents || []).filter(agent=>agent.lineageKind!=='subagent' && (!agent.parentId || !byID.has(agent.parentId))).sort(newestFirst);}
   function rootOf(agent,byID=agentsByID()) {
     const seen=new Set();
     while(agent?.parentId && byID.has(agent.parentId) && !seen.has(agent.id)){seen.add(agent.id);agent=byID.get(agent.parentId);}
     return agent;
   }
   const working=agent=>['ongoing','blocked'].includes(agent.status);
+  const groupFor=agent=>Date.parse(agent.snoozedUntil)>Date.now()?'snoozed':agent.settledOverride==='settled'?'settled':working(agent)?'working':'inbox';
+  // Family activity includes active descendants omitted by the display budget.
+  const waitingForChildren=agent=>agent.executionState==='finished' && working(agent);
+  const displayState=agent=>waitingForChildren(agent)?'waiting':agent.executionState || agent.status;
   function selectionPath(byID=agentsByID()) {
     const path=[];let agent=byID.get(selected);
     for(let depth=0;agent && depth<32 && !path.includes(agent.id);depth++){path.push(agent.id);agent=byID.get(agent.parentId);}
     return path;
   }
-  function canSelect(agent) {return !agent.parentId || selectionPath().includes(agent.parentId);}
-  function choose(id) {
+  function canSelect(agent) {return !agent.parentId || !agentsByID().has(agent.parentId) || selectionPath().includes(agent.parentId);}
+  function choose(id,focusHeading=false) {
     const next=agentsByID().get(id);if(!next || !canSelect(next))return false;
     if(selected!==id){held=null;lastExplicit=null;renderedAgent=null;renderedRun=null;referenceOverride=false;}
     selected=id;
-    for(let item=agentsByID().get(id),depth=0;item?.parentId && depth<32;depth++){expanded.add(item.parentId);item=agentsByID().get(item.parentId);}
     $('agent-facts').open=false;render();setAgentsOpen(false);
+    if(focusHeading)$('agent-title').focus({preventScroll:true});
   }
   function setAgentsOpen(open) {
     document.body.classList.toggle('agents-open',open);$('show-agents').setAttribute('aria-expanded',String(open));
     if(open)$('close-agents').focus();
   }
   function renderSidebar() {
-    const agents=data?.agents || [],byID=agentsByID(), roots=agents.filter(agent=>!agent.parentId || !byID.has(agent.parentId)).sort(newestFirst);
-    $('agent-count').textContent=`${roots.length} families · ${agents.length} agents`;
+    const agents=data?.agents || [],byID=agentsByID(), families=roots(byID),selectedRoot=rootOf(byID.get(selected),byID)?.id;
+    $('agent-count').textContent=`${families.length} families · ${agents.length} agents`;
     $('partial-warning').hidden=!data?.source.truncated;
-    if(!changed('sidebar',[agents.map(a=>[a.id,a.parentId,a.title,a.createdAt,a.status,a.executionState,a.project,a.providerLabel,a.model,a.workflow]),selected,groupOpen,[...expanded]]))return;
-    function row(agent,depth=0,seen=new Set()) {
-      const box=el('div',undefined,depth?'nested':'family'),line=el('div',undefined,'family-row');
-      if(seen.has(agent.id) || depth>32)return box;
-      const nextSeen=new Set(seen);nextSeen.add(agent.id);
+    if(!changed('sidebar',[families.map(a=>[a.id,a.title,a.createdAt,a.status,a.executionState,groupFor(a),a.project,a.providerLabel,a.model,children(a.id).length]),selectedRoot,groupOpen,agents.length]))return;
+    function row(agent) {
+      const box=el('div',undefined,'family'),line=el('div',undefined,'family-row');
       const descendants=children(agent.id);
-      const state=agent.executionState || agent.status;
-      const item=button('',()=>choose(agent.id),'agent:'+agent.id);item.className='agent-row state-tone';item.dataset.state=state;item.dataset.agentId=agent.id;item.setAttribute('aria-current',String(selected===agent.id));
-      item.disabled=!canSelect(agent);if(item.disabled)item.title='Select the parent before this child';
+      const state=displayState(agent);
+      const item=button('',()=>choose(agent.id),'agent:'+agent.id);item.className='agent-row state-tone';item.dataset.state=state;item.dataset.agentId=agent.id;item.setAttribute('aria-current',String(selectedRoot===agent.id));
       const meta=el('span',undefined,'agent-meta'),project=el('span',clean(agent.project,80),'agent-project');
       meta.append(project,renderer.stateBadge(state));item.append(meta,el('span',clean(agent.title),'agent-name'));
-      item.append(el('small',[clean(agent.providerLabel,80),descendants.length?descendants.length+' children':clean(agent.model,80),agent.status==='ongoing' && state==='finished'?'active work':''].filter(Boolean).join(' · ')));
-      const list=el('div',undefined,'family-children');list.id='children:'+agent.id;list.hidden=!expanded.has(agent.id);list.setAttribute('role','group');list.setAttribute('aria-label','Children of '+clean(agent.title));
-      if(descendants.length){
-        const open=expanded.has(agent.id),toggle=button('',()=>{if(expanded.has(agent.id))expanded.delete(agent.id);else expanded.add(agent.id);renderSidebar();},'expand:'+agent.id);
-        toggle.className='family-toggle';toggle.setAttribute('aria-label',(open?'Hide':'Show')+' '+descendants.length+' children of '+clean(agent.title));toggle.setAttribute('aria-expanded',String(open));toggle.setAttribute('aria-controls',list.id);
-        const arrow=el('span','›');arrow.setAttribute('aria-hidden','true');toggle.append(arrow);line.append(toggle);
-      }
-      item.title=clean(agent.title)+(item.disabled?' · Select the parent before this child':'');line.append(item);box.append(line);
-      if(descendants.length){if(expanded.has(agent.id))for(const child of descendants)list.append(row(child,depth+1,nextSeen));box.append(list);}return box;
+      item.append(el('small',[clean(agent.providerLabel,80),descendants.length?descendants.length+' children':clean(agent.model,80),waitingForChildren(agent)?'waiting for children':''].filter(Boolean).join(' · ')));
+      item.title=clean(agent.title);line.append(item);box.append(line);return box;
     }
     const scrollTop=$('agent-list').scrollTop;
-    for(const name of ['working','settled']){
-      const matching=roots.filter(agent=>working(agent)===(name==='working')),host=$(name+'-families');
+    replace($('inbox-families'),families.filter(agent=>groupFor(agent)==='inbox').map(agent=>row(agent)));
+    for(const name of Object.keys(groupOpen)){
+      const matching=families.filter(agent=>groupFor(agent)===name),host=$(name+'-families');
       $('group-'+name).setAttribute('aria-expanded',String(groupOpen[name]));$(name+'-count').textContent=String(matching.length);host.hidden=!groupOpen[name];
       replace(host,groupOpen[name]?(matching.length?matching.map(agent=>row(agent)):[el('p','No '+name+' families.','agent-empty')]):[]);
     }
     $('agent-list').scrollTop=scrollTop;
   }
-  function agentLink(agent,prefix='') {return button(prefix+clean(agent.title),()=>choose(agent.id),'link:'+prefix+agent.id);}
+  function agentLink(agent,prefix='') {return button(prefix+clean(agent.title),()=>choose(agent.id,true),'link:'+prefix+agent.id);}
+  function renderLineage() {
+    const byID=agentsByID(),agent=byID.get(selected),descendants=agent?children(agent.id):[];
+    const unlinked=(data?.agents || []).filter(a=>a.lineageKind==='subagent' && (!a.parentId || !byID.has(a.parentId))).sort(newestFirst);
+    const card=$('lineage-overview');card.hidden=!agent && !unlinked.length;
+    const focus=card.contains(document.activeElement)?document.activeElement.dataset.focusKey:null;
+    const active=descendants.filter(working),previous=descendants.filter(a=>!working(a));
+    if(focus && previous.some(a=>'lineage:'+a.id===focus))previousOpen.add(selected);
+    const open=previousOpen.has(selected);
+    if(!changed('lineage',[agent?.id,agent?.parentId,byID.get(agent?.parentId)?.title,descendants,unlinked,open,Math.floor(Date.now()/60000)]))return;
+    function row(child) {
+      const state=displayState(child),item=button('',()=>choose(child.id,true),'lineage:'+child.id);
+      item.className='lineage-agent state-tone';item.dataset.state=state;item.dataset.agentId=child.id;item.setAttribute('aria-current',String(child.id===selected));
+      const icon=el('span',({codex:'◇',claudeAgent:'✳',claude:'✳',antigravity:'↗',pi:'π'})[child.provider] || '◇','lineage-icon');icon.setAttribute('aria-hidden','true');
+      const copy=el('span',undefined,'lineage-copy'),meta=el('span',undefined,'lineage-meta');
+      meta.append(el('span',clean(child.providerLabel,80),'lineage-provider'),renderer.stateBadge(state));
+      copy.append(el('span',clean(child.title),'lineage-name'),meta);item.append(icon,copy);
+      const created=createdTime(child);
+      if(Number.isFinite(created)) {
+        const minutes=Math.max(0,Math.floor((Date.now()-created)/60000)),age=el('time',minutes<1?'now':minutes<60?minutes+'m':minutes<1440?Math.floor(minutes/60)+'h':Math.floor(minutes/1440)+'d','lineage-age');
+        age.dateTime=child.createdAt;age.title='Created '+child.createdAt;item.append(age);
+      }
+      item.title=clean(child.title)+' · '+clean(child.providerLabel,80)+' · '+renderer.states[state].label;
+      const li=el('li');li.append(item);return li;
+    }
+    const counts=new Map();for(const child of active){const state=displayState(child);counts.set(state,(counts.get(state)||0)+1);}
+    $('lineage-summary').textContent=[...counts].map(([state,count])=>count+' '+renderer.states[state].label.toLowerCase()).join(' · ');
+    const parent=byID.get(agent?.parentId);
+    replace($('lineage-parent'),parent?[agentLink(parent,'← ')]:agent?.lineageKind==='subagent'?[el('p','Parent unavailable in this snapshot.','lineage-note')]:[]);
+    $('lineage-empty').hidden=!!descendants.length;
+    const toggle=$('lineage-previous-toggle');toggle.disabled=!previous.length;toggle.setAttribute('aria-expanded',String(open));toggle.dataset.focusKey='lineage-previous';
+    $('lineage-previous-count').textContent=String(previous.length);$('lineage-previous').hidden=!open;
+    replace($('lineage-active'),active.map(row));replace($('lineage-previous'),open?previous.map(row):[]);
+    $('lineage-unlinked').hidden=!unlinked.length;$('lineage-unlinked-count').textContent=String(unlinked.length);replace($('lineage-unlinked-list'),unlinked.map(row));
+    if(focus) {
+      const target=[...card.querySelectorAll('[data-focus-key]')].find(node=>node.dataset.focusKey===focus);
+      (target || card.querySelector('#lineage-parent button') || toggle).focus({preventScroll:true});
+    }
+  }
   function renderDetailChildren() {
     $('detail-children')?.remove();
     const selectedAgent=agentsByID().get(selected),entry=renderer.resolve(renderer.selection);
@@ -131,11 +168,12 @@
     const matching=children(selected).filter(child=>targets.has(child.workflow.resolvedRef));
     if(!matching.length)return;
     const box=el('section',undefined,'detail-children');box.id='detail-children';
-    box.append(button('Show '+matching.length+' children in sidebar',()=>{
-      for(const id of selectionPath())expanded.add(id);
-      const selectedRoot=rootOf(selectedAgent);groupOpen[working(selectedRoot)?'working':'settled']=true;renderSidebar();
-      if(matchMedia('(max-width:760px)').matches){renderer.close();setAgentsOpen(true);}
-      for(const item of $('agent-list').querySelectorAll('.agent-row'))if(item.dataset.agentId===matching[0].id){item.focus();break;}
+    box.append(button('Show '+matching.length+' '+(matching.length===1?'subagent':'subagents')+' in lineage',()=>{
+      const current=children(selected).filter(child=>targets.has(child.workflow.resolvedRef));
+      if(current.some(agent=>!working(agent)))previousOpen.add(selected);
+      renderer.close();setAgentsOpen(false);renderLineage();
+      const card=$('lineage-overview');card.scrollIntoView({block:'nearest'});
+      for(const item of card.querySelectorAll('.lineage-agent'))if(item.dataset.agentId===current[0]?.id){item.focus();break;}
     }));$('detail-content').append(box);renderer.reposition();
   }
   function renderTrackingNotice(agent) {
@@ -143,6 +181,8 @@
     const connection=error?(data?.connection.lastSuccessAt && data?.connection.status!=='unavailable'?'stale':'unavailable'):data?.connection.status;
     if(connection==='stale')reasons.push('The monitor connection is stale; displayed reports may be out of date.');
     if(connection==='unavailable')reasons.push('The runtime data source is unavailable.');
+    if(data?.sources?.some(source=>source.kind==='local-report' && source.status==='unavailable'))reasons.push('The standalone observation store cannot be read. Rerun setup or check the private monitor log; standalone session progress is unavailable.');
+    if(agent?.observation?.stale)reasons.push(agent.observation.kind==='local-report'?'No lifecycle or step report has arrived for 15 minutes. The session may still be running; its current state is unknown.':'This agent’s T3 source is stale or unavailable; displayed reports may be out of date.');
     if(!agent) {
       if(!reasons.length)reasons.push(data?'No agent is available to track.':'Waiting for runtime data.');
     } else if(catalogChanged)reasons.push('The workflow catalog changed. Reload this page to resume tracking.');
@@ -158,7 +198,7 @@
       };
       if(resolutionReasons[resolution])reasons.push(resolutionReasons[resolution]);
       else if(resolution!=='explicit-marker') {
-        if(agent.planAvailability==='absent')reasons.push('No structured plan reported for this run.');
+        if(agent.planAvailability==='absent')reasons.push(agent.observation?.kind==='local-report'?'No explicit workflow step reports have arrived for this execution. Native lifecycle hooks do not identify diagram steps.':'No structured plan reported for this run.');
         else if(!agent.taskPlan.length && !agent.previewTruncated)reasons.push('The structured plan is empty.');
         else reasons.push('Plan has no workflow markers.');
         if(resolution==='none')reasons.push('No workflow is assigned or configured.');
@@ -197,8 +237,9 @@
       renderedAgent=renderedRun=lastExplicit=held=null;renderTrackingNotice(null);return;
     }
     $('agent-title').textContent=clean(agent.title);$('agent-summary').textContent=[clean(agent.project,80),clean(agent.providerLabel,80),clean(agent.model,80),clean(agent.activity,200)].filter(Boolean).join(' · ');
-    $('agent-state').replaceChildren(renderer.stateBadge(agent.executionState || agent.status));$('agent-state').hidden=false;
-    $('agent-reason').hidden=!agent.reason;$('agent-reason').textContent=clean(agent.reason);
+    $('agent-state').replaceChildren(renderer.stateBadge(displayState(agent)));$('agent-state').hidden=false;
+    const reason=waitingForChildren(agent)?'Waiting for child agents to finish.':agent.reason;
+    $('agent-reason').hidden=!reason;$('agent-reason').textContent=clean(reason);
     const sameAgent=renderedAgent===agent.id, newRun=sameAgent && renderedRun!==agent.runId;
     const resolution=agent.workflow.resolution;
     if(!sameAgent){held=null;lastExplicit=null;}
@@ -210,6 +251,7 @@
     if(held && !renderer.resolve(held))held=null;
     let reference=eligible && held?held:agent.workflow.resolvedRef;
     const descriptions={'explicit-marker':'Current-run structured plan markers','reference-binding':'Configured reference guide. No recorded workflow position.','invalid-marker':'Invalid workflow marker. No diagram selected.','ambiguous-marker':'Conflicting workflow markers. No diagram selected.','unresolved-marker':'Requested workflow is unavailable. No diagram selected.','none':'No workflow evidence or reference binding.'};
+    if(agent.observation?.kind==='local-report')descriptions['explicit-marker']='Reported workflow steps for this execution';
     let evidence=agent.planAvailability==='unreadable'?'Current-run plan is unreadable. No diagram or colors shown.':held?'Waiting for current-run markers. Open guidance remains available.':descriptions[resolution];
     if(catalogChanged){reference=null;evidence='Workflow catalog changed. Reload this page before displaying workflow evidence.';}
     if(referenceOverride && !catalogChanged){reference=renderer.selection;evidence='Reference guidance. Follow the selected agent to return to live evidence.';}
@@ -218,11 +260,12 @@
     renderer.setEvidence(showEvidence?agent.reportedProgress:{},showEvidence?agent.runImpact:null);
     $('workflow-evidence').textContent=evidence;
     if(eligible && !catalogChanged && !referenceOverride) {
-      const notice=agent.planAvailability==='absent'?'No structured plan reported for this run.':'Plan has no workflow markers.';
+      const standalone=agent.observation?.kind==='local-report';
+      const notice=agent.planAvailability==='absent'?(standalone?'No explicit workflow step reports received for this execution.':'No structured plan reported for this run.'):'Plan has no workflow markers.';
       $('workflow-evidence').append(document.createTextNode(' '+notice));
       const reportingEntry=renderer.resolve(agent.workflow.resolvedRef);
       const example=reportingEntry?.workflow.nodes.find(node=>node.kind==='step');
-      if(example) $('workflow-evidence').append(document.createTextNode(' To enable colors, report each step through the structured plan tool with its workflow marker, for example '),el('code',`[workflow:${reportingEntry.key}/${example.id}]`),document.createTextNode('.'));
+      if(example) $('workflow-evidence').append(document.createTextNode(standalone?' To enable colors, use the reporting command injected by the native connector and the workflow/node IDs in .t3-agent-workflow/reporting.md.':' To enable colors, report each step through the structured plan tool with its workflow marker, for example '),...(standalone?[]:[el('code',`[workflow:${reportingEntry.key}/${example.id}]`),document.createTextNode('.')]));
     }
     if(referenceOverride){const follow=button('Follow selected agent',()=>{referenceOverride=false;renderSelected();});$('workflow-evidence').append(document.createTextNode(' '),follow);}
     const entry=renderer.resolve(reference);
@@ -250,19 +293,20 @@
     const sampleTime=lastSuccess?'Last success '+lastSuccess:'';
     $('connection-status').textContent=({connected:'Live',stale:'Stale',unavailable:'Unavailable',connecting:'Connecting'})[connection]+(connection==='stale' && sampleTime?' · '+sampleTime:'')+(error?' · '+error:'');
     $('connection-status').title=[clean(error || data?.connection.error || ''),sampleTime].filter(Boolean).join(' · ');
-    renderSidebar();renderSelected();
+    renderSidebar();renderSelected();renderLineage();
   }
   function applySnapshot(snapshot) {
     const previousPath=selectionPath();
     data=snapshot;error=null;catalogChanged=snapshot.catalogRevision!==renderer.catalogRevision;
     const byID=agentsByID();
     if(!byID.has(selected)){
-      const roots=snapshot.agents.filter(agent=>!agent.parentId || !byID.has(agent.parentId)).sort(newestFirst);
-      selected=previousPath.find(id=>byID.has(id)) || (roots.find(working) || roots[0])?.id || null;renderedAgent=null;held=null;lastExplicit=null;referenceOverride=false;
+      const families=roots(byID);
+      selected=previousPath.find(id=>byID.has(id)) || (families.find(a=>groupFor(a)==='working') || families.find(a=>groupFor(a)!=='snoozed') || families[0] || snapshot.agents[0])?.id || null;renderedAgent=null;held=null;lastExplicit=null;referenceOverride=false;
     }
     render();
   }
-  for(const name of ['working','settled'])$('group-'+name).addEventListener('click',()=>{groupOpen[name]=!groupOpen[name];renderSidebar();});
+  for(const name of Object.keys(groupOpen))$('group-'+name).addEventListener('click',()=>{groupOpen[name]=!groupOpen[name];renderSidebar();});
+  $('lineage-previous-toggle').addEventListener('click',()=>{if(previousOpen.has(selected))previousOpen.delete(selected);else previousOpen.add(selected);renderLineage();});
   $('show-agents').addEventListener('click',()=>setAgentsOpen(true));$('close-agents').addEventListener('click',()=>{setAgentsOpen(false);$('show-agents').focus();});
   document.addEventListener('keydown',event=>{if(event.key==='Escape' && document.body.classList.contains('agents-open')){setAgentsOpen(false);$('show-agents').focus();}});
   root.addEventListener('workflow:changed',()=>{if(!applying){referenceOverride=true;renderer.setEvidence({});held=null;renderSelected();}});

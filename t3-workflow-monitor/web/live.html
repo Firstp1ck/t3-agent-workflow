@@ -4,25 +4,51 @@
     <div class="sidebar-heading"><strong>Agents</strong><button id="close-agents" type="button">Close</button></div>
     <p id="agent-count"></p>
     <nav id="agent-list" aria-label="Agent families">
+      <div id="inbox-families" class="family-list" role="group" aria-label="Unsettled sessions"></div>
       <section class="agent-group" aria-label="Working families">
         <button id="group-working" class="group-toggle" type="button" aria-expanded="true" aria-controls="working-families"><span>Working</span><span id="working-count" class="group-count">0</span><span class="group-arrow" aria-hidden="true">›</span></button>
-        <div id="working-families"></div>
+        <div id="working-families" class="family-list"></div>
       </section>
       <section class="agent-group" aria-label="Settled families">
         <button id="group-settled" class="group-toggle" type="button" aria-expanded="false" aria-controls="settled-families"><span>Settled</span><span id="settled-count" class="group-count">0</span><span class="group-arrow" aria-hidden="true">›</span></button>
-        <div id="settled-families" hidden></div>
+        <div id="settled-families" class="family-list" hidden></div>
+      </section>
+      <section class="agent-group" aria-label="Snoozed families">
+        <button id="group-snoozed" class="group-toggle" type="button" aria-expanded="false" aria-controls="snoozed-families"><span>Snoozed</span><span id="snoozed-count" class="group-count">0</span><span class="group-arrow" aria-hidden="true">›</span></button>
+        <div id="snoozed-families" class="family-list" hidden></div>
       </section>
     </nav>
     <p id="partial-warning" hidden>Some families or activity are outside the display limits.</p>
   </aside>
   <section id="agent-context" aria-label="Selected agent">
+    <div class="agent-context-main">
     <nav id="agent-breadcrumb" aria-label="Agent ancestry"></nav>
-    <h1 id="agent-title">Waiting for agents</h1>
+    <h1 id="agent-title" tabindex="-1">Waiting for agents</h1>
     <p id="agent-state" aria-label="Agent execution state" hidden></p>
     <p id="agent-summary"></p><p id="agent-reason" role="status" hidden></p>
     <p id="workflow-evidence" role="status"></p><nav id="current-positions" aria-label="Current reported steps"></nav>
     <p id="workflow-tracking-notice" role="status" hidden></p>
-    <details id="state-legend"><summary>State colors</summary><ul id="progress-legend" aria-label="Workflow progress colors"></ul></details>
-    <details id="agent-facts"><summary>Agent facts &amp; plan</summary><dl id="agent-facts-list"></dl><ol id="task-plan"></ol><p id="plan-preview-notice" hidden>Plan preview shortened. Workflow evidence uses the complete inspected plan.</p></details>
+    <details id="state-legend" class="bubble-disclosure"><summary id="state-legend-label" aria-controls="state-legend-bubble" aria-haspopup="dialog">State colors</summary>
+      <section class="info-bubble" id="state-legend-bubble" popover="auto" role="dialog" aria-labelledby="state-legend-label">
+        <div class="info-bubble-heading"><strong>State colors</strong><button class="panel-button bubble-close" type="button" aria-label="Close state colors">Close</button></div>
+        <div class="info-bubble-content"><ul id="progress-legend" aria-label="Workflow progress colors"></ul></div>
+      </section>
+    </details>
+    <details id="agent-facts" class="bubble-disclosure"><summary id="agent-facts-label" aria-controls="agent-facts-bubble" aria-haspopup="dialog">Agent facts &amp; plan</summary>
+      <section class="info-bubble" id="agent-facts-bubble" popover="auto" role="dialog" aria-labelledby="agent-facts-label">
+        <div class="info-bubble-heading"><strong>Agent facts &amp; plan</strong><button class="panel-button bubble-close" type="button" aria-label="Close agent facts and plan">Close</button></div>
+        <div class="info-bubble-content"><dl id="agent-facts-list"></dl><ol id="task-plan"></ol><p id="plan-preview-notice" hidden>Plan preview shortened. Workflow evidence uses the complete inspected plan.</p></div>
+      </section>
+    </details>
+    </div>
+    <aside id="lineage-overview" aria-labelledby="lineage-heading" hidden>
+      <header class="lineage-heading"><h2 id="lineage-heading">Lineage</h2><span id="lineage-summary" role="status"></span></header>
+      <nav id="lineage-parent" aria-label="Parent agent"></nav>
+      <p id="lineage-empty" class="lineage-note" hidden>No subagents in this snapshot.</p>
+      <ul id="lineage-active" class="lineage-list" aria-label="Active subagents"></ul>
+      <button id="lineage-previous-toggle" type="button" aria-expanded="false" aria-controls="lineage-previous"><svg class="lineage-toggle-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M10 2v3M2 9v5m16-5v5M7 17v2m6-2v2"/><rect x="4" y="5" width="12" height="12" rx="3"/><path d="M7 9v3m6-3v3M8 14h4"/></svg><span>Previous agents</span><span id="lineage-previous-count" class="lineage-count">0</span><span class="lineage-arrow" aria-hidden="true">›</span></button>
+      <ul id="lineage-previous" class="lineage-list" aria-label="Previous subagents" hidden></ul>
+      <details id="lineage-unlinked" hidden><summary>Unlinked agents <span id="lineage-unlinked-count"></span></summary><p class="lineage-note">Their parent is unavailable in this snapshot.</p><ul id="lineage-unlinked-list" class="lineage-list" aria-label="Agents with unavailable parents"></ul></details>
+    </aside>
   </section>
 </section>

@@ -84,6 +84,7 @@ def assemble_page(catalog: Catalog, workflow_ref: str | None, *, mode: str = "re
     script += "window.agentWorkflow=WorkflowRenderer.create(document.getElementById('agent-workflow'),catalog,options);\n"
     script += (WEB / "mobile.js").read_text(encoding="utf-8")
     script += (WEB / "theme.js").read_text(encoding="utf-8")
+    script += (WEB / "disclosures.js").read_text(encoding="utf-8")
     if mode == "live":
         script += (WEB / "live.js").read_text(encoding="utf-8")
     script += "\n});\n"

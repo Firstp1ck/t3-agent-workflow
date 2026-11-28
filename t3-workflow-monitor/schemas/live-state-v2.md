@@ -1,5 +1,10 @@
 # Live state v2 integration interface
 
+Standalone native lifecycle/report observations extend this interface through
+optional source-health and per-agent provenance fields; see
+[local-reports-v1.md](local-reports-v1.md). The T3 observation adapter and strict
+marker resolution contract below remain unchanged.
+
 W3 advances the existing `/api/state` atomically with its in-memory assembled
 consumer. There is no v1 route or compatibility response. The retained
 `index.html` is read only by an already-running old process; new servers never
@@ -75,6 +80,7 @@ existing connection/source facts. Each agent has these fields:
 id, parentId, lineageKind, projectId, runId, runtimeRole,
 title, project, provider, providerLabel, model,
 status, runtimeStatus, executionState, activity, reason, createdAt, updatedAt,
+snoozedUntil, settledOverride,
 planAvailability, runImpact, workflow, reportedProgress, diagnostics,
 taskPlan, previewTruncated
 ```
@@ -83,6 +89,21 @@ taskPlan, previewTruncated
 timestamp, or null when unavailable. Older v2 responses may omit it; the browser
 sorts those records last with a stable identity tie-breaker. Roots and each
 parent's children sort newest first, independently of activity and wire order.
+
+`snoozedUntil` is the observed T3 wake timestamp or null. Older v2 responses and
+standalone reports may omit it. The adapter reads T3's thread payload fields or
+dedicated snooze columns when present; absent fields read as null. Pending
+current-run requests and completions after the snooze expose the
+thread for attention. The browser derives expiry from the wake time on each
+poll, including unchanged snapshots. Snooze is a visibility setting and never
+overwrites execution state or step evidence.
+
+`settledOverride` is the observed T3 thread organization value (`settled`,
+`active` or null), read from its optional column or payload. Older responses and
+standalone sessions can omit it. Only `settled` places a family in Settled; run
+completion never implies settlement. A future snooze takes precedence, then
+settlement, then working family activity. Other unsettled sessions stay visible
+in the main list above the shelves, with their own execution badge.
 
 `runtimeRole` is always null. `lineageKind` is `root`, `fork` or `subagent`,
 independent of a visible parent. Raw project/run IDs are opaque and source-scoped.
@@ -106,6 +127,11 @@ family/activity classification (`ongoing`, `blocked`, `finished`, `failed`, or
 `executionState`. A current-run pending runtime request makes the execution
 Waiting; unrelated or settled-run requests do not. The bundled client accepts a
 missing `executionState` from an older v2 sample and falls back to `status`.
+For a completed execution whose family `status` remains active, the sidebar and
+selected-agent badge show Waiting until the active descendants settle. This
+uses propagated family activity, including children outside the display budget.
+The own-run lifecycle in the facts, reported step states and `runImpact` retain
+their observed values; waiting for children does not recolor completed steps.
 
 `reportedProgress` retains up to all 256 node observations, including neutral
 pending/unknown. Conflicting duplicate states omit only that node. `runImpact`
@@ -141,13 +167,22 @@ and browser fixtures exercise these bounds.
 
 ## Client lifetime
 
-Agent selection, family expansion, open facts and shared guidance survive
-unrelated polls. Working and Settled are independent disclosures. Their expansion
+Agent selection, root-group and Previous agents expansion, open facts and shared guidance survive
+unrelated polls. Completed and other inactive unsettled sessions remain visible
+in the main inbox above the shelves. Working, Settled and Snoozed are independent disclosures pinned
+to the bottom of the sidebar. Working is expanded by default; Settled and Snoozed
+start collapsed. Expanded lists scroll
+inside their own groups, leaving the headings accessible. Their expansion
 and the selected agent persist when a family changes activity; polling never
 switches groups or selects a different agent solely because its status changed.
-Children require their parent on the selected ancestry path; removal falls back
-to the nearest surviving ancestor. Parent breadcrumbs, siblings, nested child rows and pack-driven delegation
-child links use opaque identities and resolved references.
+The sidebar contains roots only. The selected agent's Lineage card lists active
+direct children and a collapsed Previous agents disclosure for inactive children.
+Selecting a child opens its own lineage; removal falls back to the nearest
+surviving ancestor. Children with an unavailable parent remain accessible in a
+separate Unlinked agents disclosure, without inventing a parent relationship.
+Parent links, breadcrumbs and pack-driven delegation child links use opaque
+identities and resolved references. Polling preserves list scroll and keyboard
+focus, opening history when a focused active child moves there.
 
 Every new run clears colors. Only the same selected agent's absent/inspected
 unmarked new run may hold its previous explicit diagram uncolored, with a

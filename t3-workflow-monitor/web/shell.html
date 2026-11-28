@@ -7,7 +7,10 @@
   </section>
   <section class="workflow-heading" aria-labelledby="active-workflow-title">
     <h2 id="active-workflow-title"></h2>
-    <details class="workflow-options"><summary>Guide &amp; copy</summary><div>
+    <details class="workflow-options bubble-disclosure"><summary id="workflow-guide-label" aria-controls="workflow-guide-bubble" aria-haspopup="dialog">Guide &amp; copy</summary>
+    <section class="info-bubble" id="workflow-guide-bubble" popover="auto" role="dialog" aria-labelledby="workflow-guide-label">
+      <div class="info-bubble-heading"><strong>Guide &amp; copy</strong><button class="panel-button bubble-close" type="button" aria-label="Close guide and copy">Close</button></div>
+      <div class="info-bubble-content">
       <p id="active-workflow-description"></p>
       <p class="source" id="workflow-origin"></p>
       <div id="workflow-panels"></div>
@@ -18,7 +21,8 @@
         <button class="panel-button" id="back-to-main" type="button" hidden>Back to first workflow</button>
       </div>
       <p class="copy-status" id="copy-status" role="status" aria-live="polite"></p>
-    </div></details>
+      </div>
+    </section></details>
   </section>
   <p class="empty-state" id="workflow-empty" role="status" hidden></p>
   <div class="layout" id="workflow-layout">

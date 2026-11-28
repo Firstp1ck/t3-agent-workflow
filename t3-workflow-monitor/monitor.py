@@ -672,6 +672,10 @@ def main(argv: list[str] | None = None) -> int:
         page = assemble_page(loaded.catalog, None, mode="live")
         sampler = StateSampler(args.database, args.userdata, catalog=loaded.catalog, source_id=source_id,
                                source_bindings=loaded.source_bindings, project_bindings=loaded.project_bindings)
+        reports_path = ConfigurationStore(args.config or default_config_path()).root / 'live.sqlite'
+        if reports_path.exists():
+            from reports import CombinedSampler
+            sampler = CombinedSampler(sampler, reports_path)
     except (ValueError, OSError):
         print("t3-workflow-monitor: cannot load configuration or assemble workflow catalog; validate the selected config with cli.py", file=sys.stderr)
         return 1
