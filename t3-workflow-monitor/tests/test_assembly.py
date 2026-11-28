@@ -116,11 +116,18 @@ class AssemblyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             assemble_page(example(), None, mode="unknown")
 
-    def test_live_scaffold_reuses_renderer_without_connecting(self):
+    def test_live_page_bundles_transport_and_pristine_offline_export(self):
         live = assemble_page(example(), None, mode="live").decode()
         self.assertIn('id="live-monitor"', live)
         self.assertIn("connect-src 'self'", PageParts(live).policy)
-        self.assertNotIn("fetch(", live)
+        self.assertIn("fetch(", PageParts(live).scripts["executable"])
+        from assemble import page_policy
+        parts = PageParts(live)
+        digest = base64.b64encode(hashlib.sha256(parts.scripts["executable"].encode()).digest()).decode()
+        self.assertIn(f"script-src 'sha256-{digest}'", page_policy(live.encode()))
+        offline = json.loads(parts.scripts["offline-reference"])
+        self.assertNotIn("fetch(", PageParts(offline).scripts["executable"])
+        self.assertNotIn('id="live-monitor"', offline)
         self.assertEqual(json.loads(PageParts(live).scripts["workflow-options"]), {"initialWorkflow": None, "followHash": False})
 
     def test_final_limit_applies_after_html_escaping(self):

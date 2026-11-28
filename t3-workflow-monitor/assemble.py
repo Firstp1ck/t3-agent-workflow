@@ -52,10 +52,9 @@ def portable_theme(theme: dict | None = None) -> dict:
 def assemble_page(catalog: Catalog, workflow_ref: str | None, *, mode: str = "reference", theme: dict | None = None) -> bytes:
     """Return bounded UTF-8 HTML from shared sources and a fixed catalog.
 
-    Reference pages make no requests. Live pages expose the same controller and
-    an empty #live-monitor host for W3, with same-origin connections permitted by
-    the meta policy. W3 must supply its HTTP CSP and separate live controller.
-    A null workflow deliberately starts with an explicit empty state.
+    Reference pages make no requests. Live pages add bounded same-origin polling
+    and embed a pristine offline reference for sharing. The HTTP server derives
+    its policy from these final assembled bytes. A null workflow starts empty.
     """
     if mode not in ("reference", "live"):
         raise ValueError("unsupported page mode")
@@ -64,6 +63,12 @@ def assemble_page(catalog: Catalog, workflow_ref: str | None, *, mode: str = "re
     document = catalog_document(catalog)
     options = {"initialWorkflow": workflow_ref, "followHash": mode == "reference"}
     style = (WEB / "styles.css").read_text(encoding="utf-8")
+    if mode == "live":
+        style += "\n" + (WEB / "live.css").read_text(encoding="utf-8")
+    reference_data = ""
+    if mode == "live":
+        offline = assemble_page(catalog, workflow_ref, theme=theme).decode("utf-8")
+        reference_data = '<script type="application/json" id="offline-reference">' + html_json(offline) + '</script>'
     script = "\n".join((WEB / name).read_text(encoding="utf-8") for name in ("layout.js", "renderer.js"))
     script += "\ndocument.addEventListener('DOMContentLoaded', () => {\n"
     script += "const referenceHTML='<!doctype html>\\n'+document.documentElement.outerHTML;\n"
@@ -71,9 +76,13 @@ def assemble_page(catalog: Catalog, workflow_ref: str | None, *, mode: str = "re
     script += "const options=JSON.parse(document.getElementById('workflow-options').textContent);\n"
     if mode == "reference":
         script += "options.referenceHTML=referenceHTML;\n"
+    else:
+        script += "options.referenceHTML=JSON.parse(document.getElementById('offline-reference').textContent);\n"
     script += "window.agentWorkflow=WorkflowRenderer.create(document.getElementById('agent-workflow'),catalog,options);\n"
     script += (WEB / "mobile.js").read_text(encoding="utf-8")
     script += (WEB / "theme.js").read_text(encoding="utf-8")
+    if mode == "live":
+        script += (WEB / "live.js").read_text(encoding="utf-8")
     script += "\n});\n"
     if "</script" in script.lower() or "</style" in style.lower():
         raise ValueError("shared source contains an HTML closing delimiter")
@@ -81,7 +90,7 @@ def assemble_page(catalog: Catalog, workflow_ref: str | None, *, mode: str = "re
     connect = "'none'" if mode == "reference" else "'self'"
     policy = f"default-src 'none'; script-src 'sha256-{digest}'; style-src 'unsafe-inline'; img-src data: blob:; connect-src {connect}; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
     shell = (WEB / "shell.html").read_text(encoding="utf-8")
-    live_host = '<section id="live-monitor" aria-label="Agent activity"></section>' if mode == "live" else ""
+    live_host = (WEB / "live.html").read_text(encoding="utf-8") if mode == "live" else ""
     page = f'''<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -91,7 +100,7 @@ def assemble_page(catalog: Catalog, workflow_ref: str | None, *, mode: str = "re
 <script type="application/json" id="workflow-catalog">{html_json(document)}</script>
 <script type="application/json" id="workflow-options">{html_json(options)}</script>
 <script type="application/json" id="agent-monitor-theme">{html_json(portable_theme(theme))}</script>
-<script>{script}</script></body></html>
+{reference_data}<script>{script}</script></body></html>
 '''.encode("utf-8")
     if len(page) > MAX_PAGE_BYTES:
         raise ValueError("assembled page exceeds 6 MiB")
@@ -104,3 +113,11 @@ def export_reference(catalog: Catalog, workflow_ref: str, output: str | Path, *,
         raise ValueError("reference export requires a workflow")
     page = assemble_page(catalog, workflow_ref, theme=theme)
     return Path(output).write_bytes(page)
+
+
+def page_policy(page: bytes) -> str:
+    """Return the assembler's actual CSP with the HTTP-only framing directive."""
+    match = re.search(rb'<meta http-equiv="Content-Security-Policy" content="([^"]+)">', page)
+    if match is None:
+        raise ValueError("assembled page has no policy")
+    return html.unescape(match[1].decode("ascii")) + "; frame-ancestors 'none'"

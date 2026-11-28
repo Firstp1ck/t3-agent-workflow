@@ -36,10 +36,12 @@ read-only-pack generator. W4's future `cli.py export` should call
 Reference CSP uses the actual inline script's SHA-256, permits inline styles for
 computed geometry, and prohibits connections, external code, frames, objects,
 base changes and forms. There is no fetch, import, external font or JS build step.
-The live scaffold adds `#live-monitor` and permits same-origin connections in its
-meta policy. It includes no live transport. Its HTTP CSP remains W3's authority.
-The HTML download action is hidden in that scaffold until W3 supplies an offline
-reference source. Never serialize live activity into an export.
+The live page adds `#live-monitor` and same-origin connections, plus W3's live
+controller before hashing the complete script. The HTTP server reads that final
+policy and adds `frame-ancestors 'none'`. The page embeds a pristine reference-mode
+HTML source for downloads; live activity and theme wallpaper never enter it.
+See [live-state-v2.md](live-state-v2.md) for fixed process inputs, evidence,
+transport bounds and W4 integration. Both modes enforce the 6 MiB final-page gate.
 
 ## Browser
 

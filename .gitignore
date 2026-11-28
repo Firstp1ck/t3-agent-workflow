@@ -79,3 +79,9 @@ secrets/
 !/t3-workflow-monitor/tests/packs/oracles/
 !/t3-workflow-monitor/tests/packs/oracles/**
 !/t3-workflow-monitor/schemas/reference-renderer-v1.md
+
+# Current-run observations and strict evidence resolution.
+!/t3-workflow-monitor/evidence.py
+!/t3-workflow-monitor/adapters/
+!/t3-workflow-monitor/adapters/**
+!/t3-workflow-monitor/schemas/live-state-v2.md

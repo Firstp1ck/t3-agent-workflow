@@ -1,23 +1,17 @@
-"""Fixture-driven checks for the live page in headless Chromium.
+"""Exercise the actually assembled schema2 live page in headless Chromium.
 
-Serves index.html with scripted /api/state and /api/theme responses on an
-ephemeral loopback port, drives headless Chromium over the DevTools protocol
-and checks selection, polling, stale recovery, injection safety and theming.
-It never reads T3 data. Requires the `chromium` binary and the `websockets`
-Python package; exits 2 when either is missing.
-
-    python3 tests/verify_ui.py [--screenshots DIR]
+All runtime data is disposable SQLite or scripted fixture responses. No private
+userdata, configuration, live process or foreground browser is accessed.
 """
-
 from __future__ import annotations
-
 import argparse
 import base64
 import binascii
+import copy
 import json
 import shutil
-import subprocess
 import struct
+import subprocess
 import sys
 import tempfile
 import threading
@@ -26,71 +20,47 @@ import urllib.request
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from websockets.sync.client import connect
 
-try:
-    from websockets.sync.client import connect
-except ImportError:  # pragma: no cover - environment check
-    print("SKIP: the websockets package is not installed", file=sys.stderr)
-    sys.exit(2)
+APP=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(APP))
+import monitor as m
+from assemble import assemble_page, page_policy
+from test_monitor import Fixture
+from test_live_evidence import maximum_catalog, populate_maximum
 
-INDEX = Path(__file__).resolve().parent.parent / "index.html"
-sys.path.insert(0, str(INDEX.parent))
-from monitor import INDEX_CSP  # noqa: E402
-
-ROOT_ID = 'thread:a"b:c'
-CHILD_ID = "thread:child'1 x"
-GRANDCHILD_ID = "subagent:g]1"
-HOSTILE_TITLE = '<img src=x onerror="window.__pwned=1">Import'
-
-
-def agent(**fields):
-    base = {
-        "parentId": None, "title": "Untitled", "project": "Demo project", "provider": "codex",
-        "providerLabel": "Codex", "model": "test-model", "role": "main", "status": "unknown",
-        "runtimeStatus": "none", "currentNode": None, "currentStep": "Unknown workflow position",
-        "activity": "No run recorded", "reason": None, "progress": {}, "taskPlan": [],
-        "updatedAt": "2026-11-27T10:00:00Z", "evidence": "runtime only",
-    }
-    base.update(fields)
-    return base
+ROOT_ID='t3-local:thread:parent"raw:colon'
+CHILD_ID="t3-local:thread:child'raw"
+GRANDCHILD_ID='t3-local:subagent:grand]raw'
+HOSTILE_TITLE='<img src=x onerror="window.__pwned=1">Measurement'
+CATALOG=maximum_catalog()
+PAGE=assemble_page(CATALOG,None,mode='live')
+INDEX_CSP=page_policy(PAGE)
+THEME={'name':'Fixture','appearance':'dark','colors':{'canvas':'#102030','accent':'#bd80f2','surface':'not-a-color'},'background':'data:image/png;base64,AAAA");}body{color:red'}
 
 
-def fixture_agents(settled_title="Settled run", root_title=HOSTILE_TITLE, root_status="ongoing",
-                   child_title="Worker child", child_status="ongoing"):
-    return [
-        agent(id=ROOT_ID, title=root_title, status=root_status, runtimeStatus="running",
-              progress={"step-1": "finished", "step-2": "ongoing"}, currentNode="step-2",
-              currentStep="[workflow:main/step-2] Read context", activity="Turn running",
-              evidence="structured plan markers",
-              taskPlan=[{"text": "[workflow:main/step-1] Define", "status": "completed"},
-                        {"text": "[workflow:main/step-2] Read context", "status": "inProgress"}]),
-        agent(id=CHILD_ID, parentId=ROOT_ID, title=child_title, role="worker", provider="claudeAgent",
-              providerLabel="Claude Code", status=child_status, runtimeStatus="running",
-              progress={"role-step-1": "finished"}, evidence="structured plan markers"),
-        agent(id=GRANDCHILD_ID, parentId=CHILD_ID, title="Nested helper", role="mystery", provider="pi",
-              providerLabel="Pi", status="unknown"),
-        agent(id="thread:done", title=settled_title, provider="antigravity", providerLabel="Antigravity",
-              status="finished", runtimeStatus="completed", activity="Turn completed"),
-        agent(id="thread:idle", title="Idle thread", status="unknown"),
-    ]
+def fixture_state(folder):
+    fx=Fixture(folder)
+    fx.thread('parent"raw:colon',title=HOSTILE_TITLE)
+    fx.run('r1','parent"raw:colon',1,'running')
+    fx.plan('p1','parent"raw:colon','r1',[
+        ('[workflow:field-lab/delivery/triage] Triage','completed'),
+        ('[workflow:field-lab/delivery/prototype] Prototype','running'),
+        ('[workflow:field-lab/delivery/docs] Write','running'),
+        ('[workflow:field-lab/delivery/join] Compare','pending')])
+    fx.thread("child'raw",parent='parent"raw:colon',title='PRIVATE CHILD PROMPT')
+    fx.run('r2',"child'raw",1,'running')
+    fx.subagent('safe','parent"raw:colon',child="child'raw",status='running',title='Research child')
+    fx.subagent('grand]raw',"child'raw",child=None,status='running',title='Nested helper')
+    fx.plan('p2',"child'raw",'r2',[('[workflow:field-lab/investigation/investigate] Research','running')])
+    fx.thread('done',title='Settled task');fx.run('r-done','done',1,'completed')
+    fx.thread('idle',title='No markers yet')
+    fx.commit()
+    state=m.StateSampler(fx.path,folder,catalog=CATALOG).state()
+    fx.db.close()
+    state['connection']['refreshMs']=500
+    return state
 
-
-def state(agents, status="connected", error=None, revision="1", last_success="2026-11-27T10:00:01Z"):
-    return {
-        "schemaVersion": 1,
-        "connection": {"status": status, "sampledAt": "2026-11-27T10:00:01Z",
-                       "lastSuccessAt": last_success, "refreshMs": 1000, "error": error},
-        "source": {"kind": "t3-v2-readonly", "version": "test", "revision": revision,
-                   "truncated": True, "limits": {"roots": 80, "agents": 400}},
-        "agents": agents,
-    }
-
-
-THEME = {
-    "name": "Fixture", "appearance": "dark",
-    "colors": {"canvas": "#102030", "accent": "#bd80f2", "surface": "not-a-color"},
-    "background": 'data:image/png;base64,AAAA");}body{color:red',
-}
 
 def padded_png(size: int) -> bytes:
     """Build a decodable 1×1 RGBA PNG with a valid private ancillary padding chunk."""
@@ -107,59 +77,35 @@ LARGE_BACKGROUND = "data:image/png;base64," + base64.b64encode(padded_png(6 * 10
 
 
 class Scenario:
-    """Mutable response script shared with the request handler threads."""
-
-    def __init__(self):
-        self.lock = threading.Lock()
-        self.status = 200
-        self.body: object = state(fixture_agents())
-        self.theme: object = THEME
-        self.active = 0
-        self.max_active = 0
-        self.requests = 0
-
-    def set(self, body, status=200):
-        with self.lock:
-            self.body, self.status = body, status
+    def __init__(self,body):
+        self.lock=threading.Lock();self.body=body;self.theme=THEME;self.status=200
+        self.requests=0;self.active=0;self.max_active=0
+    def set(self,body,status=200):
+        with self.lock:self.body=body;self.status=status
 
 
-def make_handler(scenario: Scenario):
+def make_handler(scenario):
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *args):
-            pass
-
-        def do_GET(self):  # noqa: N802 - stdlib naming
-            if self.path in ("/", "/index.html"):
-                self.reply(200, INDEX.read_bytes(), "text/html; charset=utf-8")
-            elif self.path == "/api/theme":
+        def log_message(self,*args):pass
+        def do_GET(self):
+            if self.path=='/':self.reply(200,PAGE,'text/html; charset=utf-8')
+            elif self.path=='/api/theme':self.reply(200,json.dumps(scenario.theme).encode(),'application/json')
+            elif self.path=='/api/state':
                 with scenario.lock:
-                    theme = scenario.theme
-                self.reply(200, json.dumps(theme).encode(), "application/json")
-            elif self.path == "/api/state":
-                with scenario.lock:
-                    scenario.active += 1
-                    scenario.requests += 1
-                    scenario.max_active = max(scenario.max_active, scenario.active)
-                    status, body = scenario.status, scenario.body
+                    scenario.requests+=1;scenario.active+=1;scenario.max_active=max(scenario.max_active,scenario.active)
+                    status,body=scenario.status,scenario.body
                 try:
-                    time.sleep(0.05)
-                    self.reply(status, json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode(), "application/json")
+                    time.sleep(.04)
+                    self.reply(status,m.wire_bytes(body),'application/json')
                 finally:
-                    with scenario.lock:
-                        scenario.active -= 1
-            else:
-                self.reply(404, b"{}", "application/json")
-
-        def reply(self, status, body, content_type):
-            self.send_response(status)
-            self.send_header("Content-Type", content_type)
-            self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
-            if content_type.startswith("text/html"):
-                self.send_header("Content-Security-Policy", INDEX_CSP)
+                    with scenario.lock:scenario.active-=1
+            else:self.reply(404,b'{}','application/json')
+        def reply(self,status,body,kind):
+            self.send_response(status);self.send_header('Content-Type',kind);self.send_header('Content-Length',str(len(body)));self.send_header('Cache-Control','no-store')
+            if kind.startswith('text/html'):self.send_header('Content-Security-Policy',INDEX_CSP)
             self.end_headers()
-            self.wfile.write(body)
-
+            try:self.wfile.write(body)
+            except (BrokenPipeError,ConnectionResetError):pass
     return Handler
 
 
@@ -247,374 +193,160 @@ class Browser:
                 self.proc.wait(timeout=5)
 
 
-JS_HELPERS = """
-window.__t = {
-  tree: () => [...document.querySelectorAll('#agent-tree button[data-agent]')],
-  treeButton: id => window.__t.tree().find(b => b.dataset.agent === id),
-  selected: () => document.querySelector('#agent-tree [aria-current="true"]')?.dataset.agent ?? null,
-  node: id => [...document.querySelectorAll('.graph-node')].find(b => b.dataset.node === id),
-  progress: id => [...document.querySelectorAll('.node-shape')].find(s => s.dataset.node === id)?.dataset.progress,
-};
-true
-"""
+def run_checks(browser,scenario,base,shots,folder):
+    results=[];ev=browser.ev
+    def check(name,value):
+        results.append((name,bool(value)));print(('PASS ' if value else 'FAIL ')+name,flush=True)
+    def shot(name):
+        if shots:browser.screenshot(shots/name)
+    def click(id):ev('document.getElementById('+json.dumps(id)+').click()')
+    def select(id):
+        ev('document.querySelectorAll(".agent-row").forEach(b=>{if(b.dataset.agentId==='+json.dumps(id)+')b.click();})')
+    def step(id):ev('agentWorkflow.openNode('+json.dumps(id)+',true)')
+    def node_progress(id):return ev('document.querySelector('+json.dumps('.node-shape[data-node="'+id+'"]')+')?.dataset.progress || null')
+    def resume():
+        ev("Object.defineProperty(document,'hidden',{configurable:true,get:()=>false});document.dispatchEvent(new Event('visibilitychange'))")
+    def pause():
+        ev("Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'))")
+    def update(body):
+        scenario.set(body);resume()
+    browser.call('Page.addScriptToEvaluateOnNewDocument',{'source':"window.__violations=[];document.addEventListener('securitypolicyviolation',e=>__violations.push(e.violatedDirective));window.__blobs=[];window.__revoked=[];const create=URL.createObjectURL.bind(URL),revoke=URL.revokeObjectURL.bind(URL);URL.createObjectURL=blob=>{const url=create(blob);__blobs.push(url);return url;};URL.revokeObjectURL=url=>{__revoked.push(url);return revoke(url);};"})
+    browser.viewport(1360,940);browser.call('Page.navigate',{'url':base})
+    browser.wait("window.liveWorkflow && document.getElementById('connection-status').textContent==='Live'")
+    initial=copy.deepcopy(scenario.body)
+    check('actual schema2 SQLite snapshot selects parent first and preserves child-title privacy',ev('liveWorkflow.selected==='+json.dumps(ROOT_ID)+" && document.getElementById('agent-title').textContent.includes('<img') && !document.body.innerText.includes('PRIVATE CHILD PROMPT') && !window.__pwned"))
+    check('worked triage is green, prototype and docs yellow, pending join neutral',node_progress('triage')=='finished' and node_progress('prototype')=='ongoing' and node_progress('docs')=='ongoing' and node_progress('join') is None)
+    check('each concurrent current step has one locate action in declaration order',ev("JSON.stringify([...document.querySelectorAll('#current-positions button')].map(b=>b.textContent))===JSON.stringify(['Locate Prototype the measurement','Locate Document assumptions'])"))
+    shot('desktop-working-parent.png')
+    step('research');browser.wait("!document.getElementById('workflow-detail').hidden")
+    check('pack delegation hint links the matching observed child without Firstpick IDs',ev("document.querySelector('#detail-children button')?.textContent==='Research child'"))
+    shot('desktop-parent-details.png')
+    # Unrelated polls retain the actual guidance DOM, open details and keyboard focus.
+    ev("document.getElementById('agent-facts').open=true;document.querySelector('.technical-guidance').open=true;document.getElementById('close-detail').focus();window.__guidance=document.getElementById('detail-content').firstChild")
+    unrelated=copy.deepcopy(initial);unrelated['agents'][-1]['title']='Changed unrelated title';update(unrelated)
+    check('unrelated polling preserves guidance, details expansion and keyboard focus',browser.eventually("document.getElementById('agent-facts').open && document.querySelector('.technical-guidance').open && document.activeElement.id==='close-detail' && __guidance===document.getElementById('detail-content').firstChild"))
+    # New-run absent and inspected-empty plans retain only uncolored guidance.
+    unmarked=copy.deepcopy(initial);a=unmarked['agents'][0];a.update(runId='r-new',planAvailability='absent',reportedProgress={},taskPlan=[]);a['workflow']={'resolution':'reference-binding','requestedRef':None,'resolvedRef':'firstpick@1.0.0/main'};update(unmarked)
+    browser.wait("document.getElementById('workflow-evidence').textContent.includes('Waiting for current-run markers')")
+    check('same-agent new run holds diagram uncolored and keeps readable guidance',ev("agentWorkflow.selection==='field-lab@2.1.0/delivery' && !document.querySelector('[data-progress]') && !document.getElementById('workflow-detail').hidden && document.querySelector('.technical-guidance').open"))
+    unreadable=copy.deepcopy(unmarked);unreadable['agents'][0].update(planAvailability='unreadable',diagnostics=[{'code':'plan-unreadable'}]);unreadable['agents'][0]['workflow']={'resolution':'none','requestedRef':None,'resolvedRef':None};update(unreadable)
+    browser.wait("document.getElementById('workflow-evidence').textContent.includes('unreadable')")
+    check('unreadable current plan ends hold, removes diagram, keeps facts and children usable',ev("agentWorkflow.selection===null && document.getElementById('workflow-layout').hidden && document.querySelector('#child-agents button') && document.getElementById('agent-facts').open"))
+    shot('desktop-unknown-parent.png')
+    update(initial);browser.wait("agentWorkflow.selection==='field-lab@2.1.0/delivery'")
+    # A child in an expanded unrelated family still requires its parent first.
+    ev("document.querySelector('.family-toggle').click()")
+    click('group-settled');select('t3-local:thread:done');click('group-working')
+    check('parent-first rule disables unrelated child selection until its parent is selected',ev('document.querySelectorAll(".agent-row").length>1 && [...document.querySelectorAll(".agent-row")].find(b=>b.dataset.agentId==='+json.dumps(CHILD_ID)+').disabled'))
+    select(ROOT_ID)
+    # Pick a child through the parent context, then its nested child in sidebar.
+    ev("document.querySelector('#child-agents button').click()")
+    browser.wait('liveWorkflow.selected==='+json.dumps(CHILD_ID))
+    check('child selection shows its own markers and parent breadcrumb',node_progress('investigate')=='ongoing' and ev("document.querySelector('#agent-breadcrumb button')?.textContent.includes('Measurement') && document.querySelector('#child-agents button')?.textContent.includes('Nested helper')"))
+    shot('desktop-working-child.png')
+    child_removed=copy.deepcopy(initial);child_removed['agents']=[a for a in child_removed['agents'] if a['id'] not in (CHILD_ID,GRANDCHILD_ID)];update(child_removed)
+    browser.wait('liveWorkflow.selected==='+json.dumps(ROOT_ID))
+    check('disappearing selected child falls back to its surviving parent',ev('liveWorkflow.selected==='+json.dumps(ROOT_ID)))
+    update(initial);browser.wait("document.querySelector('#child-agents button')!==null");ev("document.querySelector('#child-agents button').click()")
 
+    ev('document.querySelectorAll(".family-row").forEach(row=>{if(row.querySelector(".agent-row")?.dataset.agentId==='+json.dumps(CHILD_ID)+')row.querySelector(".family-toggle")?.click();})')
+    select(GRANDCHILD_ID)
+    check('nested native child navigation preserves lineage and unknown runtime role',ev('liveWorkflow.selected==='+json.dumps(GRANDCHILD_ID)+" && document.getElementById('agent-facts-list').textContent.includes('Runtime roleUnknown')"))
+    select(ROOT_ID)
+    blocked=copy.deepcopy(initial);blocked['agents'][0].update(status='blocked',reason='Waiting for approval',runImpact='blocked');update(blocked)
+    browser.wait("document.querySelectorAll('[data-impact=blocked]').length===2")
+    check('blocked run overlays only its reported ongoing nodes with explicit run attribution',ev("document.querySelector('[data-node=triage]').dataset.progress==='finished' && !document.querySelector('[data-node=triage]').dataset.impact && !document.querySelector('[data-node=join]').dataset.impact && document.querySelector('.graph-node[data-node=prototype]').getAttribute('aria-label').includes('Run blocked; this step was reported active')"))
+    shot('desktop-blocked-parent.png')
+    select(CHILD_ID);check('parent blocking cannot color the child red',node_progress('investigate')=='ongoing' and not ev("!!document.querySelector('[data-impact]')"))
+    select(ROOT_ID)
+    failed=copy.deepcopy(blocked);failed['agents'][0].update(status='failed',runtimeStatus='failed',reason='Turn failed',runImpact='failed');update(failed)
+    browser.wait("document.querySelectorAll('[data-impact=failed]').length===2")
+    check('own failure overlays every active parent node and follows family into Settled',ev("document.getElementById('group-settled').getAttribute('aria-pressed')==='true' && document.querySelectorAll('[data-impact=failed]').length===2"))
+    shot('desktop-settled-parent.png')
+    # Manual group choice must survive later unrelated polls.
+    click('group-working');time.sleep(.8)
+    check('manual Working/Settled browsing survives unchanged polls',ev("document.getElementById('group-working').getAttribute('aria-pressed')==='true'"))
+    click('group-settled')
+    for resolution,message in [('unresolved-marker','unavailable'),('ambiguous-marker','Conflicting'),('invalid-marker','Invalid')]:
+        invalid=copy.deepcopy(failed);invalid['agents'][0]['workflow']={'resolution':resolution,'requestedRef':'field-lab@1.0.0/delivery' if resolution=='unresolved-marker' else None,'resolvedRef':None};invalid['agents'][0]['reportedProgress']={};update(invalid)
+        browser.wait('document.getElementById("workflow-evidence").textContent.includes('+json.dumps(message)+')')
+        check(resolution+' suppresses diagram without disabling agent facts',ev("agentWorkflow.selection===null && document.querySelector('#child-agents button') && !document.getElementById('agent-facts').hidden"))
+    # A catalog mismatch invalidates all evidence until a page reload.
+    mismatch=copy.deepcopy(initial);mismatch['catalogRevision']='different';update(mismatch)
+    browser.wait("document.getElementById('workflow-evidence').textContent.includes('Reload')")
+    check('catalog revision mismatch stops diagram coloring and requests reload',ev("agentWorkflow.selection===null && !document.querySelector('[data-progress]')"))
+    update(initial);browser.wait("agentWorkflow.selection==='field-lab@2.1.0/delivery'")
+    # Production headers cover the live transport script itself.
+    check('production CSP permits actual live controller and no arbitrary markup executes',ev("__violations.length===0 && !window.__pwned && !document.querySelector('#agent-context img')"))
+    scenario.set({'error':'generic'},500)
+    browser.wait("document.getElementById('connection-status').textContent.startsWith('Stale')")
+    check('HTTP failure retains stale data and selection',ev('liveWorkflow.selected==='+json.dumps(ROOT_ID)+" && document.getElementById('agent-title').textContent.includes('Measurement')"))
+    pause();time.sleep(.2)
+    count=scenario.requests;time.sleep(1.1)
+    check('hidden page stops lazy state polling',scenario.requests==count)
+    scenario.set(initial);resume()
+    check('showing the page immediately recovers from backoff',browser.eventually("document.getElementById('connection-status').textContent==='Live'",timeout=2))
+    check('there are no overlapping state requests',scenario.max_active==1)
+    unavailable=copy.deepcopy(initial);unavailable['agents']=[];unavailable['connection']['status']='unavailable';unavailable['connection']['error']='Database unavailable';update(unavailable)
+    browser.wait("document.getElementById('connection-status').textContent==='Unavailable'")
+    check('unavailable snapshot clears old facts, child links and diagram instead of showing stale ownership',ev("document.getElementById('agent-title').textContent==='No agents available' && !document.querySelector('#child-agents button') && !document.getElementById('agent-facts-list').children.length && agentWorkflow.selection===null"))
+    update(initial);browser.wait('liveWorkflow.selected==='+json.dumps(ROOT_ID))
 
-def run_checks(browser: Browser, scenario: Scenario, base: str, shots: Path | None):
-    results = []
-
-    def check(name, condition):
-        results.append((name, bool(condition)))
-        print(("PASS " if condition else "FAIL ") + name)
-
-    sel = json.dumps
-    browser.viewport(1280, 900)
-    browser.call("Page.navigate", {"url": base + "/"})
-    browser.wait("document.readyState === 'complete' && document.querySelectorAll('#agent-tree button[data-agent]').length > 0", what="first render")
-    browser.ev(JS_HELPERS)
-
-    check("default selection is the working root", browser.ev("__t.selected()") == ROOT_ID)
-    check("hostile title rendered as text", browser.ev("document.getElementById('selected-agent-title').textContent") == HOSTILE_TITLE)
-    check("no injected element or script ran", browser.ev("document.querySelectorAll('img').length === 0 && !window.__pwned"))
-    check("groups split working and settled", browser.ev("[...document.querySelectorAll('#agent-tree details[data-group]')].map(d => d.dataset.group + ':' + d.querySelector('.agent-group-count').textContent).join()") == "working:1,settled:2")
-    check("main workflow has 24 nodes", browser.ev("document.querySelectorAll('.graph-node').length") == 24)
-    check("marked steps are colored, others neutral", browser.ev("[__t.progress('step-1'), __t.progress('step-2'), __t.progress('step-3'), __t.progress('done')].join()") == "finished,ongoing,unknown,unknown")
-    check("current node flagged", browser.ev("__t.node('step-2').dataset.current") == "true")
-    check("truncation note visible", browser.ev("!document.getElementById('agent-list-note').hidden && document.getElementById('agent-list-note').textContent.includes('Partial')"))
-
-    browser.ev(f"(() => {{ const b = document.createElement('button'); b.dataset.agent = {sel(GRANDCHILD_ID)}; document.getElementById('agent-workflow').append(b); b.click(); b.remove(); }})()")
-    check("parent-first guard rejects grandchild", browser.ev("__t.selected()") == ROOT_ID)
-    check("grandchild hidden before its parent is selected", browser.ev(f"!__t.treeButton({sel(GRANDCHILD_ID)})"))
-
-    browser.ev(f"__t.treeButton({sel(CHILD_ID)}).click()")
-    check("child selected after parent", browser.ev("__t.selected()") == CHILD_ID)
-    check("worker workflow shown for worker child", browser.ev("document.getElementById('agent-workflow').dataset.workflow") == "worker" and browser.ev("document.querySelectorAll('.graph-node').length") == 10)
-    check("child progress applied", browser.ev("__t.progress('role-step-1') + ',' + __t.progress('role-step-2')") == "finished,unknown")
-
-    browser.ev(f"__t.treeButton({sel(GRANDCHILD_ID)}).click()")
-    check("nested grandchild selectable from its parent", browser.ev("__t.selected()") == GRANDCHILD_ID)
-    check("unknown role falls back to delegate", browser.ev("document.getElementById('agent-workflow').dataset.workflow") == "delegate")
-    check("unknown position leaves every node neutral", browser.ev("[...document.querySelectorAll('.node-shape')].every(s => s.dataset.progress === 'unknown')"))
-
-    browser.ev(f"[...document.querySelectorAll('#agent-breadcrumb button')].find(b => b.dataset.agent === {sel(ROOT_ID)}).click()")
-    check("breadcrumb returns to the root", browser.ev("__t.selected()") == ROOT_ID)
-
-    browser.ev("__t.node('step-6').click()")
-    check("delegation bubble lists child buttons", browser.ev(f"!document.getElementById('workflow-detail').hidden && [...document.querySelectorAll('.bubble-child-list button')].some(b => b.dataset.agent === {sel(CHILD_ID)})"))
-    browser.ev("document.querySelector('.bubble-agent-state').__marker = 1; document.querySelector('#agent-tree details[data-group=\"settled\"]').open = false; true")
-    time.sleep(0.2)
-    scenario.set(state(fixture_agents(settled_title="Settled run renamed"), revision="2"))
-    browser.wait("document.querySelector('#agent-tree details[data-group=\"settled\"] .agent-name')?.textContent === 'Settled run renamed'", what="unrelated poll")
-    check("open bubble survives an unrelated poll", browser.ev("!document.getElementById('workflow-detail').hidden && document.querySelector('.bubble-agent-state').__marker === 1"))
-    check("collapsed group stays collapsed", browser.ev("document.querySelector('#agent-tree details[data-group=\"settled\"]').open === false"))
-    check("selection stable across poll", browser.ev("__t.selected()") == ROOT_ID)
-    if shots:
-        browser.screenshot(shots / "ui-desktop-bubble.png")
-
-    browser.key("Escape")
-    check("Escape closes the step bubble", browser.ev("document.getElementById('workflow-detail').hidden"))
-
-    browser.ev("document.getElementById('toggle-agent-details').click()")
-    check("details show runtime facts and task plan", browser.ev("!document.getElementById('agent-details').hidden && document.getElementById('selected-agent-facts').textContent.includes('Runtime status') && document.querySelectorAll('#selected-agent-plan-list li').length === 2"))
-    if shots:
-        browser.screenshot(shots / "ui-desktop-details.png")
-    browser.key("Escape")
-    check("Escape closes agent details", browser.ev("document.getElementById('agent-details').hidden"))
-
-    browser.ev("document.querySelector('#agent-tree details[data-group=\"settled\"]').open = true; true")
-    browser.ev("__t.treeButton('thread:done').click()")
-    check("finished run without markers stays neutral", browser.ev("[...document.querySelectorAll('.node-shape')].every(s => s.dataset.progress === 'unknown')"))
-
-    count_before = browser.ev("__t.tree().length")
-    scenario.set({"error": "boom"}, status=500)
-    browser.wait("document.getElementById('connection-label').textContent.startsWith('Stale')", what="stale after HTTP 500")
-    check("fetch failure keeps last-known agents", browser.ev("__t.tree().length") == count_before)
-    scenario.set({"schemaVersion": 2, "agents": "nope"})
-    time.sleep(2.5)
-    check("invalid schema keeps stale state", browser.ev("document.getElementById('connection-label').textContent.startsWith('Stale') && __t.tree().length") == count_before)
-    scenario.set(state(fixture_agents(), revision="3"))
-    browser.wait("document.getElementById('connection-label').textContent.startsWith('Live')", timeout=20, what="recovery")
-    check("polling recovers automatically", True)
-
-    scenario.set(state([], revision="4"))
-    browser.wait("document.querySelector('#agent-tree .agent-list-empty')?.textContent.startsWith('No agent threads')", what="empty state")
-    check("empty state is explicit", True)
-    scenario.set(state([], status="unavailable", error="Database unavailable"))
-    browser.wait("document.querySelector('#agent-tree .agent-list-empty')?.textContent.startsWith('T3 data unavailable')", what="unavailable state")
-    check("unavailable differs from empty", browser.ev("document.getElementById('connection-label').textContent").startswith("Unavailable"))
-
-    check("theme canvas applied", browser.ev("getComputedStyle(document.documentElement).getPropertyValue('--background').trim()") == "#102030")
-    check("invalid theme color ignored", browser.ev("document.documentElement.style.getPropertyValue('--card')") == "")
-    check("unsafe background rejected", browser.ev("document.documentElement.style.getPropertyValue('--wf-backdrop')") == "")
-
-    review_fix_checks(browser, scenario, base, check)
-
-    scenario.set(state(fixture_agents(), revision="5"))
-    browser.wait("__t.tree().length > 0", what="data after unavailable")
-    browser.viewport(390, 844)
-    browser.ev("scrollTo(0, 0)")
-    time.sleep(0.5)
-    mobile_checks(browser, scenario, check, shots)
-    check("no horizontal overflow at 390px", browser.ev("document.documentElement.scrollWidth <= innerWidth"))
-    if shots:
-        browser.screenshot(shots / "ui-mobile.png")
-
-    check("state polling never overlapped", scenario.max_active == 1)
-    check("no uncaught page exceptions", not browser.exceptions)
-    if browser.exceptions:
-        print("  exceptions:", browser.exceptions)
+    # Tampered identity has no valid source grammar, and cannot replace last good state.
+    bad=copy.deepcopy(initial);bad['agents'][0]['id']='lab:thread:b:thread:c' # valid colon-containing raw ID
+    check('full identity grammar accepts raw colons and maximum Unicode bounds',ev("liveWorkflow.validIdentity('lab:thread:b:thread:c') && liveWorkflow.validIdentity('"+'a'*32+":subagent:"+'\U0001d538'*200+"') && !liveWorkflow.validIdentity('"+'a'*33+":thread:raw') && !liveWorkflow.validIdentity('lab:thread:'+String.fromCharCode(0xd800))"))
+    # Theme raster URLs become bounded Blob URLs; replacement and removal revoke.
+    scenario.theme={'appearance':'light','colors':{'canvas':'#123456','chrome':'#cccccc'},'background':LARGE_BACKGROUND}
+    pause();resume()
+    browser.wait("getComputedStyle(document.documentElement).getPropertyValue('--background').trim()==='#123456'",timeout=12)
+    check('largest permitted raster theme becomes a Blob URL rather than inline CSS',ev("getComputedStyle(document.documentElement).getPropertyValue('--wf-backdrop').includes('blob:') && document.documentElement.dataset.appearance==='light'"))
+    old=ev('__blobs.at(-1)');scenario.theme={'appearance':'dark','colors':{'accent':'#bd80f2'},'background':None};pause();resume()
+    browser.wait("!document.documentElement.style.getPropertyValue('--wf-backdrop')")
+    check('theme removal revokes prior Blob and clears obsolete colors',ev(json.dumps(old)+"!==null && __revoked.includes("+json.dumps(old)+") && !document.documentElement.style.getPropertyValue('--background')"))
+    # Mobile Agents screen and shared mobile guidance sheets.
+    browser.viewport(390,844);click('show-agents');shot('mobile-agents-working.png')
+    check('mobile Agents screen stays within viewport and has usable controls',ev("document.body.classList.contains('agents-open') && document.documentElement.scrollWidth<=innerWidth && document.getElementById('close-agents').getBoundingClientRect().height>=44"))
+    select(CHILD_ID);browser.wait("!document.body.classList.contains('agents-open')")
+    step('investigate');browser.wait("document.getElementById('mobile-detail-sheet').open")
+    shot('mobile-child-details.png')
+    check('mobile child guidance uses focused scrollable shared sheet',ev("document.activeElement.id==='close-detail' && document.documentElement.classList.contains('mobile-sheet-open') && document.getElementById('mobile-detail-sheet').getBoundingClientRect().width<=innerWidth"))
+    browser.key('Escape');browser.wait("!document.getElementById('mobile-detail-sheet').open")
+    check('Escape dismisses mobile details and restores node focus',ev("document.activeElement.dataset.node==='investigate'"))
+    click('show-agents');click('group-working');select(ROOT_ID);update(blocked)
+    browser.wait("!!document.querySelector('[data-impact=blocked]')")
+    step('prototype');browser.wait("document.getElementById('mobile-detail-sheet').open");shot('mobile-blocked-details.png');click('close-detail')
+    click('show-agents');click('group-settled');shot('mobile-agents-settled.png');click('close-agents')
+    check('mobile chart scroll remains inside its viewport',ev("document.documentElement.scrollWidth<=innerWidth"))
+    # Actual maximum SQLite -> HTTP -> DOM fixture, including 256 progress nodes.
+    maximum_folder=folder/'maximum';maximum_folder.mkdir();fx=Fixture(maximum_folder);populate_maximum(fx)
+    maximum=m.StateSampler(fx.path,maximum_folder,catalog=CATALOG,source_id='a'*32).state();fx.db.close();maximum['connection']['refreshMs']=500
+    started=time.monotonic();update(maximum)
+    browser.viewport(1360,940)
+    browser.wait("document.getElementById('agent-count').textContent.includes('400 agents') && document.querySelectorAll('.node-shape').length===256",timeout=25)
+    ev("document.querySelector('.family-toggle').click()")
+    browser.wait("document.querySelectorAll('.agent-row').length===400")
+    elapsed=time.monotonic()-started
+    check('actual 400-agent maximum wire and Unicode identities render all 256 progress nodes',ev("document.querySelectorAll('[data-progress]').length===256 && document.querySelectorAll('.agent-row').length===400 && !document.getElementById('connection-status').textContent.includes('Stale')"))
+    print(f'MEASURE maximum wire={len(m.wire_bytes(maximum))} HTTP-to-render={elapsed:.3f}s',flush=True)
+    # Reload clears all view holds and starts with current binding only.
+    scenario.set(unmarked);browser.call('Page.navigate',{'url':base});browser.wait("window.liveWorkflow && document.getElementById('connection-status').textContent==='Live'")
+    check('fresh page has no cross-run hold and uses configured reference binding',ev("agentWorkflow.selection==='firstpick@1.0.0/main' && !document.querySelector('[data-progress]')"))
+    check('no uncaught browser exceptions',not browser.exceptions)
     return results
 
 
-def mobile_checks(browser, scenario, check, shots):
-    browser.call("Page.navigate", {"url": browser.ev("location.origin + '/' ")})
-    browser.wait("document.getElementById('connection-label').textContent.startsWith('Live')", what="mobile initial load")
-    browser.ev(JS_HELPERS)
-    browser.wait("!!__t.treeButton(" + json.dumps(ROOT_ID) + ")", what="mobile fixture roots")
-    check("mobile opens the agent screen without an Agents accordion",
-          browser.ev("document.getElementById('agent-workflow').dataset.mobileView === 'agents' && getComputedStyle(document.querySelector('#agent-list-panel > summary')).display === 'none' && document.querySelector('.monitor-workspace').offsetParent === null"))
-    check("mobile navigation is visible with Agents selected",
-          browser.ev("document.getElementById('mobile-agents').getAttribute('aria-current') === 'page' && document.querySelector('.mobile-navigation').getBoundingClientRect().bottom <= innerHeight"))
-    check("mobile starts with settled agents visible and subagents collapsed",
-          browser.ev("document.querySelector('#agent-tree details[data-group=settled]').open && document.querySelector('button[data-expand]').getAttribute('aria-expanded') === 'false'"))
-    if shots:
-        browser.screenshot(shots / "ui-mobile-list.png")
-    browser.ev("document.querySelector('button[data-expand]').click()")
-    check("expanding a mobile family stays on the list",
-          browser.ev("document.getElementById('agent-workflow').dataset.mobileView === 'agents'"))
-    browser.ev("__t.treeButton(" + json.dumps(ROOT_ID) + ").click()")
-    check("selecting a mobile agent opens only its workflow",
-          browser.ev("document.getElementById('agent-workflow').dataset.mobileView === 'workflow' && document.getElementById('agent-sidebar').offsetParent === null && document.querySelector('.monitor-workspace').offsetParent !== null"))
-    if shots:
-        browser.screenshot(shots / "ui-mobile-workflow.png")
-    browser.ev("__t.node('step-2').scrollIntoView({block:'center'}); true")
-    browser.ev("__t.node('step-2').click()")
-    mobile_sheet_checks(browser, scenario, check, shots)
-    browser.ev("document.getElementById('mobile-back').click()")
-    check("mobile back preserves selection and closes details",
-          browser.ev("document.getElementById('agent-workflow').dataset.mobileView === 'agents' && document.getElementById('workflow-detail').hidden && __t.selected() === " + json.dumps(ROOT_ID)))
-    browser.ev("(() => { const b=document.querySelector('button[data-expand]'); if(b.getAttribute('aria-expanded')!=='true') b.click(); })()")
-    browser.ev("__t.treeButton(" + json.dumps(CHILD_ID) + ").click()")
-    check("mobile child selection opens the child workflow",
-          browser.ev("document.getElementById('agent-workflow').dataset.mobileView === 'workflow' && document.getElementById('agent-workflow').dataset.workflow === 'worker' && __t.selected() === " + json.dumps(CHILD_ID)))
-    browser.ev("document.getElementById('mobile-agents').click()")
-    check("bottom Agents returns to the selected subagent family",
-          browser.ev("document.getElementById('agent-workflow').dataset.mobileView === 'agents' && !!__t.treeButton(" + json.dumps(CHILD_ID) + ") && __t.selected() === " + json.dumps(CHILD_ID)))
-    scenario.set(state(fixture_agents(child_status="blocked"), revision="mobile-poll"))
-    browser.wait("__t.treeButton(" + json.dumps(CHILD_ID) + ").dataset.status === 'blocked'", what="mobile poll")
-    check("polling updates the mobile list without opening the workflow",
-          browser.ev("document.getElementById('agent-workflow').dataset.mobileView === 'agents' && __t.selected() === " + json.dumps(CHILD_ID)))
-    browser.ev("document.getElementById('mobile-workflow').click(); document.getElementById('mode-reference').click(); true")
-    check("reference workflows remain reachable on mobile",
-          browser.ev("document.getElementById('agent-workflow').dataset.mobileView === 'workflow' && !document.querySelector('.workflow-library').hidden && document.querySelector('.workflow-library').offsetParent !== null"))
-    browser.ev("__t.node('role-step-1').click()")
-    check("reference step details also open as mobile sheets",
-          browser.ev("document.getElementById('mobile-detail-sheet').matches(':modal')"))
-    browser.ev("document.getElementById('close-detail').click()")
-    browser.ev("document.getElementById('mobile-agents').click()")
-    browser.viewport(1280, 900)
-    check("desktop still shows sidebar and workflow together",
-          browser.ev("getComputedStyle(document.querySelector('.mobile-navigation')).display === 'none' && document.getElementById('agent-sidebar').offsetParent !== null && document.querySelector('.monitor-workspace').offsetParent !== null"))
-    browser.viewport(390, 844)
-
-
-def mobile_sheet_checks(browser, scenario, check, shots):
-    """Exercise the production dialog and real touch input, with fixture state only."""
-    sheet = "document.getElementById('mobile-detail-sheet')"
-    browser.call("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 1})
-
-    def swipe(distance, selector=".sheet-handle"):
-        point = browser.ev("(() => { const r=document.querySelector(" + json.dumps(selector) + ").getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })()")
-        browser.call("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [point]})
-        for part in range(1, 9):
-            browser.call("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": point["x"], "y": point["y"] + distance * part / 8}]})
-            time.sleep(0.025)
-        browser.call("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
-
-    check("mobile step opens a focused modal sheet within the viewport",
-          browser.ev(f"{sheet}.open && {sheet}.matches(':modal') && {sheet}.contains(document.activeElement) && {sheet}.getBoundingClientRect().top >= 0 && {sheet}.getBoundingClientRect().bottom <= innerHeight && !document.getElementById('workflow-detail').hidden"))
-    check("sheet locks the page and dims its backdrop",
-          browser.ev(f"getComputedStyle(document.documentElement).overflow === 'hidden' && getComputedStyle({sheet},'::backdrop').backgroundColor !== 'rgba(0, 0, 0, 0)'"))
-    browser.ev("document.getElementById('mobile-back').focus(); true")
-    check("background controls cannot take focus while details are open",
-          browser.ev(f"{sheet}.contains(document.activeElement)"))
-    browser.call("Input.dispatchMouseEvent", {"type": "mousePressed", "x": 2, "y": 5, "button": "left", "clickCount": 1})
-    browser.call("Input.dispatchMouseEvent", {"type": "mouseReleased", "x": 2, "y": 5, "button": "left", "clickCount": 1})
-    check("tapping the backdrop keeps details open", browser.ev(f"{sheet}.open"))
-    swipe(20)
-    check("a short drag keeps the sheet open", browser.ev(f"{sheet}.open"))
-    browser.ev("document.querySelector('#detail-content details summary').click()")
-    swipe(-160, '#detail-content')
-    check("detail content scrolls without dismissing the sheet",
-          browser.eventually(f"{sheet}.open && document.getElementById('detail-content').scrollTop > 0"))
-    scenario.set(state(fixture_agents(child_title="Mobile sheet poll"), revision="sheet-poll"))
-    browser.wait("document.getElementById('connection-facts').textContent.includes('sheet-poll')", what="poll with open sheet")
-    check("live polling preserves the focused sheet", browser.ev(f"{sheet}.open && {sheet}.contains(document.activeElement)"))
-    if shots:
-        browser.screenshot(shots / "ui-mobile-sheet.png")
-    browser.ev("window.__clipboardWrite = navigator.clipboard.writeText; navigator.clipboard.writeText = async () => { throw new Error('Test denied'); }; document.getElementById('copy-step').click(); true")
-    browser.wait("document.getElementById('manual-copy').open", what="manual copy from modal")
-    check("copy fallback opens above the sheet with selected step text",
-          browser.ev(f"{sheet}.open && document.getElementById('manual-copy').contains(document.activeElement) && document.getElementById('manual-copy-text').value.includes('Read the active context')"))
-    browser.key("Escape")
-    check("closing manual copy keeps the step sheet focused",
-          browser.ev(f"{sheet}.open && !document.getElementById('manual-copy').open && {sheet}.contains(document.activeElement)"))
-    browser.ev("navigator.clipboard.writeText = window.__clipboardWrite; true")
-    swipe(120)
-    check("swiping down dismisses the step sheet and restores focus",
-          browser.eventually(f"!{sheet}.open && document.getElementById('workflow-detail').hidden && document.activeElement === __t.node('step-2') && !document.documentElement.classList.contains('mobile-sheet-open')"))
-    browser.ev("document.getElementById('toggle-agent-details').click()")
-    check("agent details use the same focused sheet",
-          browser.ev(f"{sheet}.open && {sheet}.contains(document.getElementById('agent-details')) && {sheet}.contains(document.activeElement)"))
-    swipe(120)
-    check("agent details dismiss by swipe and return to their trigger",
-          browser.ev(f"!{sheet}.open && document.getElementById('agent-details').hidden && document.activeElement.id === 'toggle-agent-details'"))
-    browser.ev("document.getElementById('connection-trigger').click()")
-    check("connection details use the same focused sheet",
-          browser.ev(f"{sheet}.open && {sheet}.contains(document.getElementById('connection-details'))"))
-    swipe(120)
-    check("connection details dismiss by swipe", browser.ev(f"!{sheet}.open && document.getElementById('connection-details').hidden && document.activeElement.id === 'connection-trigger'"))
-    browser.ev("__t.node('step-2').click(); document.getElementById('close-detail').click(); true")
-    check("Close remains available on mobile", browser.ev(f"!{sheet}.open && document.activeElement === __t.node('step-2')"))
-    browser.ev("__t.node('step-2').click()")
-    browser.key("Escape")
-    check("Escape dismisses the modal and restores focus", browser.ev(f"!{sheet}.open && document.activeElement === __t.node('step-2')"))
-    browser.ev("__t.node('step-2').click()")
-    browser.viewport(1280, 900)
-    check("desktop resize restores the panel to its diagram",
-          browser.eventually(f"!{sheet}.open && document.getElementById('workflow-diagram').contains(document.getElementById('workflow-detail')) && document.getElementById('workflow-detail').getAttribute('role') === 'dialog'"))
-    browser.ev("__t.node('step-2').click()")
-    check("desktop step details remain anchored and nonmodal",
-          browser.ev(f"!{sheet}.open && !document.getElementById('workflow-detail').hidden && getComputedStyle(document.getElementById('workflow-detail')).position === 'absolute'"))
-    browser.viewport(390, 844)
-    check("open desktop details become a modal when resized to mobile",
-          browser.eventually(f"{sheet}.matches(':modal') && {sheet}.contains(document.getElementById('workflow-detail'))"))
-    browser.viewport(360, 640)
-    check("expanded details fit a shorter mobile viewport",
-          browser.eventually(f"{sheet}.getBoundingClientRect().top >= 0 && {sheet}.getBoundingClientRect().bottom <= innerHeight && document.documentElement.scrollWidth <= innerWidth"))
-    if shots:
-        browser.screenshot(shots / "ui-mobile-sheet-small.png")
-    browser.ev("document.getElementById('close-detail').click()")
-    browser.viewport(390, 844)
-    browser.call("Emulation.setTouchEmulationEnabled", {"enabled": False})
-
-
-def requests_seen(scenario: Scenario) -> int:
-    with scenario.lock:
-        return scenario.requests
-
-
-def review_fix_checks(browser: Browser, scenario: Scenario, base: str, check) -> None:
-    """Focus restore, group following, hidden-page timers, initial unavailable and the theme bound."""
-    sel = json.dumps
-    scenario.set(state(fixture_agents(), revision="10"))
-    browser.wait("document.getElementById('connection-label').textContent.startsWith('Live') && !!__t.treeButton(" + sel(ROOT_ID) + ")", what="data for focus checks")
-    browser.ev(f"__t.treeButton({sel(ROOT_ID)}).click()")
-
-    browser.ev("document.getElementById('toggle-agent-details').click()")
-    browser.ev(f"[...document.querySelectorAll('#delegation-map button')].find(b => b.dataset.agent === {sel(CHILD_ID)}).focus()")
-    scenario.set(state(fixture_agents(child_title="Worker child renamed"), revision="11"))
-    browser.wait("[...document.querySelectorAll('#delegation-map button')].some(b => b.textContent.includes('renamed'))", what="details rebuild")
-    check("details rebuild keeps focus on the child button",
-          browser.ev(f"document.getElementById('delegation-map').contains(document.activeElement) && document.activeElement.dataset.agent === {sel(CHILD_ID)}"))
-    browser.key("Escape")
-
-    browser.ev("__t.node('step-6').click()")
-    browser.ev(f"[...document.querySelectorAll('.bubble-child-list button')].find(b => b.dataset.agent === {sel(CHILD_ID)}).focus()")
-    scenario.set(state(fixture_agents(child_title="Worker child renamed", child_status="blocked"), revision="12"))
-    browser.wait("[...document.querySelectorAll('.bubble-child-list button')].some(b => b.dataset.status === 'blocked')", what="bubble rebuild")
-    check("bubble rebuild keeps focus on the child button",
-          browser.ev(f"document.activeElement?.closest('.bubble-child-list') !== null && document.activeElement.dataset.agent === {sel(CHILD_ID)}"))
-    browser.key("Escape")
-
-    browser.ev("document.querySelector('#agent-tree details[data-group=\"working\"] summary').focus()")
-    scenario.set(state(fixture_agents(root_title="Root renamed"), revision="13"))
-    browser.wait(f"__t.treeButton({sel(ROOT_ID)})?.textContent.includes('Root renamed')", what="tree rebuild")
-    check("tree rebuild keeps focus on the group heading",
-          browser.ev("document.activeElement?.matches('summary.agent-group-title') && document.activeElement.parentElement.dataset.group === 'working'"))
-
-    browser.ev("document.querySelector('#agent-tree details[data-group=\"settled\"]').open = false; true")
-    time.sleep(0.2)
-    scenario.set(state(fixture_agents(root_title="Root renamed", root_status="finished"), revision="14"))
-    check("selected root moving to a collapsed group opens it",
-          browser.eventually("document.querySelector('#agent-tree details[data-group=\"settled\"]')?.open === true && __t.selected() === " + sel(ROOT_ID)))
-
-    # Hide just after a poll completes, so the next poll's timer is certainly pending at that moment.
-    polled = requests_seen(scenario)
-    deadline = time.monotonic() + 5
-    while requests_seen(scenario) == polled and time.monotonic() < deadline:
-        time.sleep(0.02)
-    time.sleep(0.15)
-    browser.ev("Object.defineProperty(document, 'hidden', {configurable:true, get:() => true}); document.dispatchEvent(new Event('visibilitychange')); true")
-    hidden_start = requests_seen(scenario)
-    time.sleep(2.5)
-    check("hidden page sends no state requests", requests_seen(scenario) == hidden_start)
-    browser.ev("Object.defineProperty(document, 'hidden', {configurable:true, get:() => false}); document.dispatchEvent(new Event('visibilitychange')); document.dispatchEvent(new Event('visibilitychange')); true")
-    time.sleep(0.6)
-    check("showing the page resumes with exactly one poll", requests_seen(scenario) - hidden_start == 1)
-    browser.ev("delete document.hidden; true")
-
-    with scenario.lock:
-        scenario.theme = dict(THEME, background=LARGE_BACKGROUND)
-    check("full 6 MiB background uses a short Blob URL under production CSP",
-          browser.eventually("document.documentElement.style.getPropertyValue('--wf-backdrop').startsWith('url(\"blob:')", timeout=12))
-    check("full 6 MiB background decodes to image pixels",
-          browser.ev("(async()=>{const value=document.documentElement.style.getPropertyValue('--wf-backdrop'); const url=value.slice(5,-2); window.__oldBackgroundUrl=url; const image=new Image(); image.src=url; await image.decode(); return image.naturalWidth===1 && image.naturalHeight===1;})()"))
-    with scenario.lock:
-        scenario.theme = THEME
-    check("replacing a background clears its CSS value",
-          browser.eventually("document.documentElement.style.getPropertyValue('--wf-backdrop') === ''", timeout=12))
-    check("replacing a background revokes its old Blob URL",
-          browser.ev("(async()=>{const image=new Image(); image.src=window.__oldBackgroundUrl; return image.decode().then(()=>false,()=>true);})()"))
-
-    scenario.set(state([], status="unavailable", error="Database unavailable", last_success=None))
-    browser.call("Page.navigate", {"url": base + "/"})
-    browser.wait("document.querySelector('#agent-tree .agent-list-empty')?.textContent.startsWith('T3 data unavailable')", what="initial unavailable")
-    browser.ev(JS_HELPERS)
-    scenario.set({"error": "boom"}, status=500)
-    check("initial unavailable plus fetch failure stays unavailable",
-          browser.eventually("document.querySelector('#agent-tree .agent-list-empty')?.textContent.startsWith('Monitor unavailable: Monitor returned HTTP 500')")
-          and browser.ev("document.getElementById('connection-label').textContent").startswith("Unavailable"))
-
-    # Source IDs count Unicode code points, while JavaScript strings use UTF-16.
-    ids = [f"thread:{i:03d}" + "\U0001f680" * 197 for i in range(400)]
-    steps = [{"text": "\U0001f680" * 240, "status": "pending"} for _ in range(25)]
-    maximum = [agent(id=identity, parentId=None if i == 0 else ids[0], role="main" if i == 0 else "worker",
-                     status="ongoing", title="\U0001f680" * 200, taskPlan=steps)
-               for i, identity in enumerate(ids)]
-    scenario.set(state(maximum, revision="maximum"))
-    check("maximum Unicode IDs and 400 large plans survive HTTP-to-DOM normalization",
-          browser.eventually("__t.tree().length === 400 && !document.querySelector('#agent-tree .agent-list-empty')", timeout=20))
-
-
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--chromium", default="chromium")
-    parser.add_argument("--screenshots", type=Path)
-    args = parser.parse_args()
-    if not shutil.which(args.chromium):
-        print(f"SKIP: {args.chromium} not found", file=sys.stderr)
-        return 2
-    if args.screenshots:
-        args.screenshots.mkdir(parents=True, exist_ok=True)
-
-    scenario = Scenario()
-    server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(scenario))
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    profile = Path(tempfile.mkdtemp(prefix="verify-ui-"))
-    browser = None
-    try:
-        browser = Browser(args.chromium, profile)
-        results = run_checks(browser, scenario, f"http://127.0.0.1:{server.server_port}", args.screenshots)
-    finally:
-        if browser:
-            browser.close()
-        server.shutdown()
-        server.server_close()
-        shutil.rmtree(profile, ignore_errors=True)
-    failed = [name for name, ok in results if not ok]
-    print(f"{len(results) - len(failed)}/{len(results)} checks passed")
-    return 1 if failed else 0
+    parser=argparse.ArgumentParser(description=__doc__.splitlines()[0]);parser.add_argument('--chromium',default='chromium');parser.add_argument('--screenshots',type=Path);args=parser.parse_args()
+    if not shutil.which(args.chromium):print('SKIP: Chromium unavailable',file=sys.stderr);return 2
+    if args.screenshots:args.screenshots.mkdir(parents=True,exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='workflow-live-') as temporary:
+        folder=Path(temporary);scenario=Scenario(fixture_state(folder));server=ThreadingHTTPServer(('127.0.0.1',0),make_handler(scenario));thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start();browser=None
+        try:
+            browser=Browser(args.chromium,folder/'profile');results=run_checks(browser,scenario,f'http://127.0.0.1:{server.server_port}',args.screenshots,folder)
+        finally:
+            if browser:browser.close()
+            server.shutdown();server.server_close();thread.join(5)
+    failed=[name for name,ok in results if not ok];print(f'{len(results)-len(failed)}/{len(results)} checks passed');return 1 if failed else 0
 
 
-if __name__ == "__main__":
-    sys.exit(main())
+if __name__=='__main__':sys.exit(main())

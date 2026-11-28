@@ -1,0 +1,54 @@
+body[data-mode="live"] { padding-top:52px; padding-left:264px; }
+#monitor-bar { position:fixed; inset:0 0 auto; height:52px; z-index:20; display:flex; gap:16px; align-items:center; padding:0 20px; background:var(--wf-chrome); border-bottom:1px solid var(--wf-sidebar-border); }
+#monitor-bar strong { font-size:14px; font-weight:500; }
+#connection-status { font-size:12px; color:var(--muted-foreground); margin-left:auto; }
+#agent-sidebar { position:fixed; inset:52px auto 0 0; width:264px; overflow:auto; padding:16px 12px; background:var(--wf-chrome); border-right:1px solid var(--wf-sidebar-border); z-index:15; }
+#live-monitor button { font:inherit; color:inherit; background:transparent; border:1px solid var(--border); border-radius:7px; min-height:44px; padding:8px 10px; cursor:pointer; }
+#live-monitor button:hover { background:var(--wf-row-hover); }
+#live-monitor button:focus-visible { outline:2px solid var(--ring); outline-offset:2px; }
+#live-monitor [hidden] { display:none; }
+#live-monitor .sidebar-heading { display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; }
+#close-agents, #show-agents { display:none; }
+#live-monitor .agent-groups { display:flex; gap:6px; }
+#live-monitor .agent-groups button { flex:1; }
+#live-monitor button[aria-pressed="true"] { background:var(--wf-row-active); }
+#agent-count, #partial-warning { font-size:12px; color:var(--muted-foreground); }
+#live-monitor #agent-list { display:flex; flex-direction:column; gap:5px; }
+#live-monitor .family { border-bottom:1px solid var(--border); padding:4px 0 9px; }
+#live-monitor .family-row { display:flex; gap:3px; align-items:stretch; }
+#live-monitor .agent-row { display:block; text-align:left; width:100%; min-width:0; border:0; }
+#live-monitor .agent-row > span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#live-monitor .agent-row > small { display:block; font-size:11px; color:var(--muted-foreground); }
+#live-monitor .agent-row[aria-current="true"] { background:var(--wf-row-selected); }
+#live-monitor .family-toggle { flex:0 0 44px; border:0; }
+#live-monitor .nested { margin-left:12px; border-left:1px solid var(--border); padding-left:5px; }
+#agent-context { margin:0 auto; max-width:1000px; min-width:0; padding:20px 24px 0; }
+#agent-context h1 { margin:12px 0 3px; font-size:21px; font-weight:500; overflow-wrap:anywhere; }
+#agent-summary { margin:0; font-size:12px; color:var(--muted-foreground); }
+#workflow-evidence { font-size:12px; color:var(--muted-foreground); margin:10px 0 4px; }
+#agent-reason { border:1px solid #ed818b; background:#592e3c; padding:10px; border-radius:8px; }
+#current-positions, #child-agents, #agent-breadcrumb { display:flex; flex-wrap:wrap; gap:5px; margin:8px 0; }
+#live-monitor #agent-breadcrumb button { min-height:44px; padding:4px 8px; font-size:12px; }
+#current-positions button, #child-agents button { font-size:12px; }
+#agent-facts { margin-top:12px; border-bottom:1px solid var(--border); font-size:12px; padding-bottom:10px; }
+#agent-facts summary { min-height:44px; cursor:pointer; padding:12px 0; }
+#agent-facts-list { display:grid; grid-template-columns:100px minmax(0,1fr); gap:6px 12px; }
+#agent-facts-list dt { color:var(--muted-foreground); }
+#agent-facts-list dd { margin:0; overflow-wrap:anywhere; }
+#task-plan { padding-left:22px; overflow-wrap:anywhere; }
+body[data-mode="live"] #agent-workflow .playbook-header, body[data-mode="live"] #agent-workflow .workflow-library { display:none; }
+body[data-mode="live"] #agent-workflow { padding-top:14px; }
+#detail-children { margin-top:12px; display:flex; flex-direction:column; gap:5px; }
+#detail-children button { font:inherit; min-height:44px; background:var(--secondary); color:inherit; border:1px solid var(--border); border-radius:6px; padding:8px; text-align:left; }
+@media(max-width:760px) {
+ body[data-mode="live"] { padding-left:0; }
+ #monitor-bar { padding:0 12px; gap:8px; }
+ #monitor-bar strong { font-size:13px; }
+ #live-monitor #show-agents, #live-monitor #close-agents { display:block; }
+ #agent-sidebar { display:none; width:100%; border-right:0; }
+ body.agents-open #agent-sidebar { display:block; }
+ body.agents-open #agent-context, body.agents-open #agent-workflow { display:none; }
+ #agent-context { padding:12px 16px 0; }
+ #agent-context h1 { font-size:20px; }
+ #agent-facts-list { grid-template-columns:80px minmax(0,1fr); }
+}
