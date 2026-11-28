@@ -315,6 +315,27 @@ class Snapshot:
     sequence: int
     agents: list[dict[str, Any]]
     truncated: bool
+    native_sessions: dict[tuple[str, str], str] = field(default_factory=dict)
+
+
+def load_native_sessions(conn: sqlite3.Connection, ids: list[str]) -> list[tuple[str, str, str]]:
+    """Read optional strong provider identities without exposing native metadata."""
+    table = 'orchestration_v2_projection_provider_threads'
+    columns = {row[1] for row in conn.execute(f'PRAGMA table_info({table})')}
+    if not {'thread_id', 'provider', 'payload_json', 'updated_at'} <= columns or not ids:
+        return []
+    native = json_text('payload_json', '$.nativeThreadRef.nativeId')
+    driver = json_text('payload_json', '$.nativeThreadRef.driver')
+    strength = json_text('payload_json', '$.nativeThreadRef.strength')
+    rows = list(conn.execute(
+        f'SELECT thread_id, provider, {native} FROM {table} '
+        f'WHERE thread_id IN ({placeholders(len(ids))}) AND {strength}=? AND {driver}=provider '
+        'ORDER BY updated_at DESC LIMIT ?', [*ids, 'strong', MAX_SUBAGENT_ROWS + 1]))
+    if len(rows) > MAX_SUBAGENT_ROWS:
+        return []
+    providers = {'claudeAgent': 'claude', 'codex': 'codex', 'pi': 'pi', 'antigravity': 'antigravity'}
+    return [(tid, providers[provider], session) for tid, provider, session in rows
+            if provider in providers and valid_raw_id(session)]
 
 
 def load_shells(conn: sqlite3.Connection) -> tuple[dict[str, ThreadShell], bool]:
@@ -894,6 +915,7 @@ def read_snapshot(conn: sqlite3.Connection) -> Snapshot:
         # No thread beyond the first MAX_AGENTS in this order can fit, so only those are read.
         candidates = order[:MAX_AGENTS]
         details = load_thread_details(conn, candidates)
+        native_sessions = load_native_sessions(conn, candidates)
         projects = load_projects(conn, {d["project_id"] for d in details.values()})
         runs, queued_after, malformed_runs = load_current_runs(conn, candidates)
         orphan_ids = [tid for tid in candidates if shells[tid].relationship == "subagent"
@@ -1033,7 +1055,13 @@ def read_snapshot(conn: sqlite3.Connection) -> Snapshot:
                                         + [f"subagent:{r.subagent_id}" for r in rows])
 
     propagate_child_activity(agents, children_of, held_activity)
-    return Snapshot(sequence, agents, partial)
+    visible_threads = {agent['id'].removeprefix('thread:') for agent in agents if agent['id'].startswith('thread:')}
+    owners: dict[tuple[str, str], set[str]] = {}
+    for tid, provider, session in native_sessions:
+        if tid in visible_threads:
+            owners.setdefault((provider, session), set()).add('thread:' + tid)
+    return Snapshot(sequence, agents, partial,
+                    {key: next(iter(ids)) for key, ids in owners.items() if len(ids) == 1})
 
 
 def propagate_child_activity(agents: list[dict[str, Any]], children_of: dict[str, list[str]],

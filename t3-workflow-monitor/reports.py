@@ -258,6 +258,9 @@ class CombinedSampler:
         result['sources'] = [{'id': self.t3.source_id, 'kind': 't3', **result['connection']}]
         try:
             local = read(self.path, self.t3.catalog)
+            # Project hooks also fire inside T3. Its strong native identities
+            # keep one card whose lineage and settlement remain owned by T3.
+            native_sessions = self.t3.native_sessions
             self._last_error = None
             result['sources'].append({'id': 'local-reports', 'kind': 'local-report', 'status': 'connected'})
             for agent in local:
@@ -265,7 +268,15 @@ class CombinedSampler:
                     agent['id'] = 'report-' + agent['id']
             result['agents'] = [dict(agent, observation={'kind': 't3', 'stale': result['connection']['status'] != 'connected', 'event': 'snapshot'})
                                 for agent in result['agents']]
-            all_agents = local + result['agents']
+            by_id = {agent['id']: agent for agent in result['agents']}
+            all_agents, used = [], set()
+            for agent in local:
+                native = native_sessions.get((agent['provider'], agent['id'].split(':thread:', 1)[1]))
+                canonical = by_id.get(native, agent)
+                if canonical['id'] not in used:
+                    all_agents.append(canonical)
+                    used.add(canonical['id'])
+            all_agents.extend(agent for agent in result['agents'] if agent['id'] not in used)
             result['source']['truncated'] |= len(all_agents) > MAX_SESSIONS or len(local) == MAX_SESSIONS
             result['agents'] = all_agents[:MAX_SESSIONS]
             result['source']['revision'] = hashlib.sha256(json.dumps(result['agents'], sort_keys=True).encode()).hexdigest()

@@ -49,19 +49,21 @@ for support, freshness and failure limits.
 
 Choose a root task from the sidebar. Its **Lineage** card shows active subagents, with finished and failed runs under **Previous agents**. Selecting a worker opens its role workflow; parent links lead back up, and recorded progress is highlighted on the diagram.
 
-![Worker workflow with its parent and sibling reviewer in the sidebar. Completed steps are green and the current step is yellow.](docs/media/worker-workflow.png)
+![Root task with active subagents and expanded Previous agents in the Lineage card. The sidebar groups root tasks under Working, Settled and Snoozed.](docs/media/lineage-overview.png)
 
-Click a step to open its guidance beside the diagram. Copy the step or its prompt to reuse it in another task.
+![Worker workflow with a parent link and its root task selected in the sidebar. Completed steps are green and the current step is yellow.](docs/media/worker-workflow.png)
 
-![Step details open beside the main workflow, showing recorded status, practical guidance and copy controls.](docs/media/step-guidance.png)
+Click a step to open its guidance in a floating bubble beside the card. Copy the step or its prompt to reuse it in another task.
+
+![Main workflow with a completed step's guidance bubble, showing recorded status, practical guidance and copy controls.](docs/media/step-guidance.png)
 
 Blocked or failed steps appear in red. Steps without recorded workflow markers stay neutral, even when the agent is running.
 
-![Reviewer workflow with a completed green step, a blocked red step and neutral steps without recorded evidence.](docs/media/blocked-review.png)
+![Reviewer workflow with a completed green step, a blocked red step and neutral pending steps. The agent's runtime status remains Running.](docs/media/blocked-review.png)
 
-These screenshots and the video use invented agents in the real interface and show the earlier sidebar layout. No private sessions are shown.
+These screenshots use invented agents in the current interface. No private sessions are shown.
 
-[Watch or download the 52-second setup walkthrough](docs/media/t3-workflow-start.mp4). Server startup begins at **0:10**, and the workflow tour starts at **0:22**. The video is silent and captioned; its terminal and browser chrome are recreated.
+[Watch or download the 52-second setup walkthrough](docs/media/t3-workflow-start.mp4). Server startup begins at **0:10**, and the workflow tour starts at **0:22**. The video uses invented agents and shows the earlier sidebar layout. It is silent and captioned; its terminal and browser chrome are recreated.
 
 ## Standalone workflow guide
 
@@ -155,6 +157,14 @@ python3 -B t3-workflow-monitor/tests/verify_configured_ui.py
 ```
 
 The tests use temporary SQLite databases and scripted API responses. They do not read real T3 sessions. Use your build-resource launcher when your environment requires one.
+
+Refresh the documentation screenshots with the current renderer and invented agents:
+
+```bash
+python3 -B t3-workflow-monitor/tools/capture_screenshots.py
+```
+
+This uses the same Chromium and Python `websockets` requirements as the browser checks. Add `--serve` to preview the isolated example without writing images, or `--output DIRECTORY` to capture outside `docs/media`.
 
 ## Publication scope
 

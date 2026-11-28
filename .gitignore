@@ -17,6 +17,7 @@
 !/docs/media/worker-workflow.png
 !/docs/media/step-guidance.png
 !/docs/media/blocked-review.png
+!/docs/media/lineage-overview.png
 !/docs/media/t3-workflow-start.mp4
 !/t3-workflow-monitor/
 /t3-workflow-monitor/*
@@ -63,6 +64,7 @@
 /t3-workflow-monitor/tools/*
 !/t3-workflow-monitor/tools/extract_firstpick.py
 !/t3-workflow-monitor/tools/export_comparison.py
+!/t3-workflow-monitor/tools/capture_screenshots.py
 
 # Active project plans remain visible; completed plans stay local.
 !/plans/

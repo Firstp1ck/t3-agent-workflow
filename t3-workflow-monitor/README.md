@@ -2,6 +2,10 @@
 
 A local, read-only page that shows which T3 agents are running, which subagents they started, and where each one stands in a configured workflow. The full twelve-view Firstpick reference is bundled. It reads T3's own database and changes nothing.
 
+![Current monitor with root tasks in the sidebar and active and previous subagents in the Lineage card. Invented example agents only.](../docs/media/lineage-overview.png)
+
+See the [interface tour](../README.md#in-use) for worker progress, step guidance and blocked-review examples.
+
 ## Start and stop
 
 For agent-assisted setup, ask **“Hey setup t3-agent-workflow”** and have the agent
@@ -177,8 +181,10 @@ uses the [lightweight tracking model](../README.md#tracking-model): users keep
 their normal agent interface, and the monitor observes reports without scheduling
 steps. Deterministic execution tracking and workflow runners are outside its
 scope. An agent running or finishing a turn does not identify which reference
-step ran. Live observations currently come from T3; standalone provider connectors
-are not implemented.
+step ran. Live observations come from T3 and the project-local standalone connectors.
+When a hook also observes a session inside T3, a unique strong native-session
+match keeps the T3 card and its settlement state instead of a duplicate local
+session card. Unmatched standalone sessions remain separate observations.
 
 Click a card for guidance and copy actions. Desktop guidance opens beside the card. On phones it opens in a focused sheet over the dimmed page. Swipe down from the handle or heading to dismiss; Close and Escape also work. Longer guidance scrolls inside the sheet. Agent facts stay in their disclosure; there is no separate agent or connection sheet.
 

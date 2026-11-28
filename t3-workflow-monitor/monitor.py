@@ -98,7 +98,9 @@ def read_snapshot(conn, resolver: EvidenceResolver, source_id="t3-local") -> Sna
                 agent["previewTruncated"] = True
                 break
         agents.append(agent)
-    return Snapshot(observed.sequence, agents, observed.truncated)
+    return Snapshot(observed.sequence, agents, observed.truncated,
+                    {key: agent_identity(source_id, 'thread', value.removeprefix('thread:'))
+                     for key, value in observed.native_sessions.items()})
 
 
 # ---------------------------------------------------------------------------
@@ -176,6 +178,11 @@ class StateSampler:
     @property
     def connection_status(self) -> str:
         return self._status
+
+    @property
+    def native_sessions(self) -> dict[tuple[str, str], str]:
+        with self._lock:
+            return dict(self._snapshot.native_sessions) if self._status == 'connected' and self._snapshot else {}
 
     def state(self) -> dict[str, Any]:
         with self._lock:

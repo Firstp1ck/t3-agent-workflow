@@ -279,6 +279,87 @@ console.log('native loader and lifecycle passed');'''
         self.assertEqual([(s['kind'], s['status']) for s in state['sources']], [('t3', 'unavailable'), ('local-report', 'connected')])
         self.assertEqual(state['connection']['status'], 'connected')
 
+    def test_t3_native_session_prevents_a_duplicate_failed_hook_card(self):
+        import monitor
+        from test_monitor import Fixture
+        fixture = Fixture(self.folder)
+        self.addCleanup(fixture.db.close)
+        fixture.thread('settled-thread', provider='claudeAgent')
+        fixture.run('failed-run', 'settled-thread', 1, 'failed', provider='claudeAgent')
+        fixture.db.execute("UPDATE orchestration_v2_projection_threads SET payload_json=json_set(payload_json, '$.settledOverride', 'settled')")
+        fixture.db.execute('CREATE TABLE orchestration_v2_projection_provider_threads (thread_id TEXT, provider TEXT, payload_json TEXT, updated_at TEXT)')
+        native = {'nativeThreadRef': {'driver': 'claudeAgent', 'nativeId': 'native-session', 'strength': 'strong'}}
+        fixture.db.execute('INSERT INTO orchestration_v2_projection_provider_threads VALUES (?,?,?,?)',
+                           ('settled-thread', 'claudeAgent', json.dumps(native), '2026-11-28T12:00:00Z'))
+        fixture.commit()
+        self.start('claude')
+        reports.write(self.path, 'claude', 'native-session', self.project, 'error')
+        reports.write(self.path, 'claude', 'native-session', self.project, 'close')
+        # An identical session string on another provider is still independent.
+        self.start('codex')
+        t3 = monitor.StateSampler(fixture.path, self.folder, catalog=self.catalog, interval_s=0)
+        combined = reports.CombinedSampler(t3, self.path)
+        state = combined.state()
+        self.assertEqual([a['id'] for a in state['agents']],
+                         ['local-codex:thread:native-session', 't3-local:thread:settled-thread'])
+        self.assertEqual(state['agents'][1]['settledOverride'], 'settled')
+        self.assertEqual(state['agents'][1]['executionState'], 'failed')
+        self.assertNotIn('nativeThreadRef', json.dumps(state))
+        # Reopening T3 uses its existing card, without resurrecting the duplicate.
+        fixture.db.execute("UPDATE orchestration_v2_projection_threads SET payload_json=json_set(payload_json, '$.settledOverride', 'active')")
+        fixture.bump()
+        self.assertEqual(combined.state()['agents'][1]['settledOverride'], 'active')
+        # The canonical card keeps the local observation's place in the budget.
+        fixture.thread('newer-root')
+        fixture.run('newer-run', 'newer-root', 1, 'running')
+        fixture.bump()
+        from unittest.mock import patch
+        with patch.object(reports, 'MAX_SESSIONS', 2):
+            limited = combined.state()
+        self.assertEqual([a['id'] for a in limited['agents']],
+                         ['local-codex:thread:native-session', 't3-local:thread:settled-thread'])
+        self.assertTrue(limited['source']['truncated'])
+        # Local observations remain a fallback if T3 is unavailable.
+        with closing(sqlite3.connect(fixture.path)) as conn:
+            conn.execute('DROP TABLE orchestration_v2_projection_metadata')
+        self.assertIn('local-claude:thread:native-session', [a['id'] for a in combined.state()['agents']])
+
+    def test_weak_or_mismatched_t3_native_references_do_not_hide_local_sessions(self):
+        import monitor
+        from test_monitor import Fixture
+        fixture = Fixture(self.folder)
+        self.addCleanup(fixture.db.close)
+        fixture.thread('root', provider='claudeAgent')
+        fixture.run('run', 'root', 1, 'completed', provider='claudeAgent')
+        fixture.db.execute('CREATE TABLE orchestration_v2_projection_provider_threads (thread_id TEXT, provider TEXT, payload_json TEXT, updated_at TEXT)')
+        for strength, driver in [('weak', 'claudeAgent'), ('strong', 'codex')]:
+            fixture.db.execute('INSERT INTO orchestration_v2_projection_provider_threads VALUES (?,?,?,?)',
+                               ('root', 'claudeAgent', json.dumps({'nativeThreadRef': {
+                                   'driver': driver, 'nativeId': 'native-session', 'strength': strength}}), '2026-11-28T12:00:00Z'))
+        fixture.commit()
+        self.start('claude')
+        t3 = monitor.StateSampler(fixture.path, self.folder, catalog=self.catalog)
+        self.assertIn('local-claude:thread:native-session',
+                      [a['id'] for a in reports.CombinedSampler(t3, self.path).state()['agents']])
+
+    def test_ambiguous_t3_native_session_ownership_keeps_the_local_observation(self):
+        import monitor
+        from test_monitor import Fixture
+        fixture = Fixture(self.folder)
+        self.addCleanup(fixture.db.close)
+        fixture.db.execute('CREATE TABLE orchestration_v2_projection_provider_threads (thread_id TEXT, provider TEXT, payload_json TEXT, updated_at TEXT)')
+        for tid in ['first', 'second']:
+            fixture.thread(tid, provider='claudeAgent')
+            fixture.run('run-' + tid, tid, 1, 'completed', provider='claudeAgent')
+            fixture.db.execute('INSERT INTO orchestration_v2_projection_provider_threads VALUES (?,?,?,?)',
+                               (tid, 'claudeAgent', json.dumps({'nativeThreadRef': {
+                                   'driver': 'claudeAgent', 'nativeId': 'native-session', 'strength': 'strong'}}), '2026-11-28T12:00:00Z'))
+        fixture.commit()
+        self.start('claude')
+        t3 = monitor.StateSampler(fixture.path, self.folder, catalog=self.catalog)
+        self.assertIn('local-claude:thread:native-session',
+                      [a['id'] for a in reports.CombinedSampler(t3, self.path).state()['agents']])
+
 
 if __name__ == '__main__':
     unittest.main()

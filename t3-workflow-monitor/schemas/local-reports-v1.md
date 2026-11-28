@@ -80,6 +80,14 @@ do not expire. A missed terminal event never becomes an invented completion.
 v2 envelope optionally adds `sources` with independent source health; `kind`
 distinguishes `t3` from `local-report` even when a configured ID matches. At most
 400 agents are returned, local records first; source truncation remains visible.
+Project hooks can also fire inside T3. When its optional provider-thread table
+records a unique strong native session identity with a matching provider and
+driver, the T3 card replaces the duplicate local card at the same display
+priority. T3 owns that card's title, lineage, runtime state and settlement.
+The private observation record is preserved. Native identity metadata is not
+added to the public API. Missing, weak, ambiguous or mismatched identities leave
+the local observation separate, as does stale or unavailable T3 data. Matching
+does not use titles, timestamps, prompts or transcripts.
 The global connection can be connected through local observations while T3 is
 unavailable. Each agent optionally carries `observation`:
 
