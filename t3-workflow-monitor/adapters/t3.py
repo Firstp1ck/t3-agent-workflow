@@ -709,8 +709,9 @@ def parse_plan(payload: Any) -> PlanObservation:
     if not isinstance(payload, str):
         return PlanObservation("unreadable")
     try:
+        payload.encode("utf-8", "strict")
         raw = json.loads(payload, object_pairs_hook=_plan_object, parse_constant=_invalid_json_constant)
-    except (ValueError, RecursionError):
+    except (UnicodeError, ValueError, RecursionError):
         return PlanObservation("unreadable")
     if not isinstance(raw, dict) or not isinstance(raw.get("steps"), list):
         return PlanObservation("unreadable")

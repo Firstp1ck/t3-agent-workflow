@@ -31,6 +31,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Callable
 
+if __name__ == "__main__":
+    # Local imports precede main's filesystem restriction on direct startup.
+    sys.dont_write_bytecode = True
+
 from adapters.t3 import (
     CHILD_TITLE, FORK_TITLE, ROOT_TITLE, MAX_AGENTS, MAX_ID, MAX_LABEL,
     MAX_PLAN_PAYLOAD_BYTES, MAX_PLAN_STEPS, MAX_STEP_TEXT, MAX_TITLE, MAX_ROOTS,

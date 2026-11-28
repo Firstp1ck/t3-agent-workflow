@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import socket
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -448,6 +449,74 @@ with s.lock():
         self.assertIn('migration-required:field-lab/delivery/extra',warnings)
         with self.store.lock(): self.store.publish(old,effective,snapshots,registry)
         self.assertEqual(self.store.load().catalog.active_versions['field-lab'],'2.1.0')
+
+    def test_major_workflow_rename_applies_replacement_suggestion_atomically(self):
+        minimal = APP / 'examples/minimal/pack.json'
+        self.run_cli('configure', '--pack', minimal, '--use-suggestions', 'lab-notes')
+        pack = load_pack(minimal).pack
+        pack['version'] = '2.0.0'
+        pack['workflows'][0]['id'] = 'issue-note'
+        pack['suggestedBindings']['rootDefault'] = 'issue-note'
+        draft = self.folder / 'major.json'; draft.write_bytes(canonical_bytes(pack))
+        before = self.store.path.read_bytes()
+        args = ('--pack', draft, '--use-suggestions', 'lab-notes')
+        self.run_cli('validate', *args)
+        self.assertEqual(self.store.path.read_bytes(), before)
+        result = json.loads(self.run_cli('configure', *args).stdout)
+        self.assertIn('migration-required:lab-notes/publish-note', result['warnings'])
+        loaded = self.store.load()
+        self.assertEqual(loaded.source_bindings['t3-local']['rootDefault'], 'lab-notes/issue-note')
+        observed = EvidenceResolver(loaded.catalog, source_bindings=loaded.source_bindings).resolve('t3-local', None, 'root', 'absent', [])
+        self.assertEqual(observed['workflow']['resolvedRef'], 'lab-notes@2.0.0/issue-note')
+
+    def test_explicit_null_settings_fail_without_creating_configuration(self):
+        path = self.folder / 'settings.json'; path.write_text('null')
+        for operation in ('validate', 'configure'):
+            with self.subTest(operation=operation):
+                self.run_cli(operation, '--settings', path, expected=1)
+                self.assertFalse(self.store.path.exists())
+        self.run_cli('configure')
+        before = self.store.path.read_bytes()
+        for operation in ('validate', 'configure'):
+            self.run_cli(operation, '--settings', path, expected=1)
+            self.assertEqual(self.store.path.read_bytes(), before)
+
+    def test_validation_and_publication_agree_at_permanent_registry_limit(self):
+        old = fallback()
+        registry, snapshots = dict(old.registry), dict(old.snapshots)
+        for index in range(4095):
+            pack = {'schemaVersion':1, 'id':'history', 'version':f'1.0.{index}', 'title':'History',
+                    'workflows':[{'id':'flow', 'title':'Flow', 'entryNode':'done', 'starterBrief':'Done',
+                                  'guides':{}, 'nodes':[{'id':'done','kind':'end','label':'Done'}], 'edges':[]}]}
+            raw = canonical_bytes(pack); identity = digest(raw)
+            registry[f'history@1.0.{index}'] = identity; snapshots[identity] = pack
+        for identity, pack in snapshots.items():
+            target = self.store.artifact('snapshots', identity)
+            target.parent.mkdir(parents=True, exist_ok=True); target.write_bytes(canonical_bytes(pack))
+        instructions = digest(old.instructions)
+        target = self.store.artifact('instructions', instructions)
+        target.parent.mkdir(parents=True, exist_ok=True); target.write_bytes(old.instructions)
+        generation = canonical_bytes({'schemaVersion':1, 'previous':None, 'registry':registry,
+                                      'effective':old.effective, 'instructions':instructions})
+        target = self.store.artifact('generations', digest(generation))
+        target.parent.mkdir(parents=True, exist_ok=True); target.write_bytes(generation)
+        self.store.path.write_bytes(canonical_bytes({'schemaVersion':1, 'generation':digest(generation)}))
+        self.assertEqual(len(self.store.load().registry), 4096)
+        self.run_cli('validate')
+        before = self.store.path.read_bytes()
+        for operation in ('validate', 'configure'):
+            result = self.run_cli(operation, '--pack', APP / 'examples/minimal/pack.json', expected=1)
+            self.assertIn('registry exceeds 4096', result.stderr)
+            self.assertEqual(self.store.path.read_bytes(), before)
+
+    def test_direct_monitor_entry_does_not_write_import_bytecode(self):
+        source = self.folder / 'app'
+        shutil.copytree(APP, source, ignore=shutil.ignore_patterns('tests', '__pycache__', 'firstpick-simplified'))
+        env = dict(self.env); env.pop('PYTHONDONTWRITEBYTECODE', None)
+        result = subprocess.run([sys.executable, str(source / 'monitor.py'), '--help'],
+                                env=env, capture_output=True, text=True, timeout=15)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(list(source.rglob('*.pyc')), [])
 
     def test_doctor_capabilities_are_separate_and_fixture_is_not_live_verification(self):
         self.activate()

@@ -32,6 +32,11 @@ class ConfigurationError(ValueError):
     """A bounded diagnostic without source paths or private values."""
 
 
+def validate_registry_size(registry: dict) -> None:
+    if len(registry) > MAX_REGISTRY:
+        raise ConfigurationError("version registry exceeds 4096 identities")
+
+
 def default_config_path() -> Path:
     root = os.environ.get("XDG_CONFIG_HOME")
     return (Path(root) if root else Path.home() / ".config") / "t3-agent-workflow/config.json"
@@ -365,8 +370,7 @@ class ConfigurationStore:
         instruction_path = str(self.artifact("instructions", digest(instructions)))
         if old.generation is not None and old.effective == effective and old.registry == registry:
             return {"changed": False, "generation": old.generation, "instructions": instruction_path, "warnings": [], "changes": configuration_diff(old, effective, registry)}
-        if len(registry) > MAX_REGISTRY:
-            raise ConfigurationError("version registry exceeds 4096 identities")
+        validate_registry_size(registry)
         # Validate the complete permanent ledger, including inactive snapshots.
         for key, value in registry.items():
             if not IDENTITY.fullmatch(key) or value not in snapshots:
@@ -449,12 +453,19 @@ def prepare(old: LoadedConfiguration, packs=(), *, pins=(), disable=(), active=(
         pack = next((p for p in snapshots.values() if p["id"] == suggestions and p["version"] == version), None)
         if pack is None:
             raise ConfigurationError("suggested binding pack is not active")
-        # Validate registration shape before assigning selected suggestions.
-        validate_effective(effective, snapshots)
+        sources = effective["sources"]
+        selected = validate_source_id(effective["selectedSource"])
+        if not isinstance(sources, dict) or selected not in sources:
+            raise ConfigurationError("selected source is not registered")
+        source = sources[selected]
+        _object(source, ("bindings",), ("database", "userdata"))
+        if not isinstance(source["bindings"], dict):
+            raise ConfigurationError("source bindings must be an object")
         bindings = {}
         for field, target in pack.get("suggestedBindings", {}).items():
             bindings[field] = f'{pack["id"]}/{target}' if target is not None and "/" not in target else target
         effective["sources"][effective["selectedSource"]]["bindings"].update(bindings)
+    validate_registry_size(registry)
     catalog = validate_effective(effective, snapshots)
     warnings.extend(compatibility_diff(old.catalog, catalog, registered=old.registry))
     return effective, snapshots, registry, sorted(set(warnings))

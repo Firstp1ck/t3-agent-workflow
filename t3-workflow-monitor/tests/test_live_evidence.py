@@ -163,6 +163,19 @@ class ObservationTests(FixtureCase):
         self.assertEqual(fork['lineageKind'],'fork')
         self.assertEqual(fork['workflow']['resolvedRef'],'field-lab@2.1.0/delivery')
 
+    def test_invalid_utf8_sqlite_plan_cannot_supply_finished_evidence(self):
+        self.fx.thread('root'); self.fx.run('r1','root',1,'running')
+        self.fx.plan('older','root','r1',[('[workflow:main/step-2] Old','completed')])
+        self.fx.plan('current','root','r1',[])
+        malformed = b'{"steps":[{"text":"[workflow:main/step-1] bad \xff","status":"completed"}]}'
+        self.fx.db.execute("UPDATE orchestration_v2_projection_plans SET payload_json=CAST(? AS TEXT) WHERE plan_id='current'", (malformed,))
+        agent = full_snapshot(self.fx).agents[0]
+        self.assertEqual(agent['planAvailability'], 'unreadable')
+        self.assertEqual(agent['workflow']['resolution'], 'none')
+        self.assertEqual(agent['reportedProgress'], {})
+        self.assertEqual(agent['taskPlan'], [])
+        self.assertEqual(agent['diagnostics'], [{'code':'plan-unreadable'}])
+
     def test_af01_unreadable_latest_payload_never_recovers_old_steps_or_defaults(self):
         self.fx.thread('root');self.fx.run('r1','root',1,'running')
         self.fx.plan('old','root','r1',[('[workflow:main/step-1] Old','completed')])

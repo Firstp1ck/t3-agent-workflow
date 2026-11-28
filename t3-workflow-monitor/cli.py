@@ -57,9 +57,12 @@ def read_draft(path):
 
 
 def _prepare(args, old):
+    settings = read_json(args.settings) if args.settings is not None else None
+    if args.settings is not None and not isinstance(settings, dict):
+        raise ConfigurationError("settings must be an object")
     return prepare(old, [read_draft(path) for path in args.pack],
                    pins=[read_draft(path) for path in args.pin], disable=args.disable, active=args.active,
-                   settings=read_json(args.settings) if args.settings else None, suggestions=args.use_suggestions)
+                   settings=settings, suggestions=args.use_suggestions)
 
 
 def probe(args):
