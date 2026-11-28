@@ -11,9 +11,10 @@ binding, exact Host/Origin/Tailscale policy and service entrypoints are unchange
 `monitor.StateSampler(database, userdata, *, catalog=None, source_id="t3-local",
 source_bindings=None, project_bindings=None, ...)` owns a shared lazy sampler.
 It does not write or discover configuration. A null catalog loads the bundled
-Firstpick snapshot only; production `main()` explicitly loads that catalog after
-Landlock and passes it to both sampler and assembler. W4 replaces that explicit
-loading step with a validated activated generation, after the same boundary.
+Firstpick snapshot only; production `main()` loads a validated activated generation after Landlock and
+passes its fixed catalog and bindings to both sampler and assembler. An absent
+default config uses the bundled example. Existing invalid config fails closed.
+See [configuration-v1.md](configuration-v1.md) for selection and recovery.
 
 - `source_bindings` is `{sourceId: {rootDefault?, childDefault?}}`.
 - `project_bindings` is `{(sourceId, opaqueProjectId): {rootDefault?, childDefault?}}`.
@@ -31,8 +32,8 @@ loading step with a validated activated generation, after the same boundary.
 The portable `assemble_page(..., mode="live")` now includes live CSS, shell,
 controller and a pristine reference-mode document for offline sharing. Both final
 script composition and escaping precede CSP hashing. Its existing 6 MiB gate
-covers this complete live document, including the offline reference. W4 must
-validate live assembly as well as reference export before activating a catalog.
+covers this complete live document, including the offline reference. The configuration CLI validates live assembly as well as reference export before
+activating a catalog.
 Reference exports still make no network calls and contain no runtime state,
 configuration, source paths or wallpaper.
 
@@ -60,7 +61,7 @@ The resolver maps observed plan statuses `completed` to `finished`, `running`,
 `in_progress`, `inProgress` and `active` to `ongoing`, and preserves `pending`,
 `blocked` and `failed`. Other status strings resolve to `unknown` and remain
 neutral. These mappings are supported observations, not a universal capability
-claim for every provider. W4's doctor must distinguish fixture support from
+claim for every provider. The CLI doctor distinguishes fixture support from
 actual structured-plan/marker observation.
 
 ## Wire shape and bounds

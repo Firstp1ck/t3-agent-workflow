@@ -26,12 +26,12 @@ a pack, read a runtime, resolve markers, infer execution or write configuration.
 
 Pass exactly the catalog intended for sharing. All its enabled versions are
 embedded, including targets needed by typed cross-pack references. This function
-does not discover or silently export other installed packs. W4 owns selection of
-the export set, private-link warnings and configuration provenance.
+does not discover or silently export other installed packs. The configuration CLI owns selection of the export set, private-link warnings
+and configuration provenance.
 
 `export_reference.py --pack PATH --workflow ID --output PATH` is the narrow,
-read-only-pack generator. W4's future `cli.py export` should call
-`assemble.export_reference` directly and reuse this implementation.
+read-only-pack generator. `cli.py export` calls `assemble.export_reference` directly with explicit portable
+pack selection; it reuses this implementation.
 
 Reference CSP uses the actual inline script's SHA-256, permits inline styles for
 computed geometry, and prohibits connections, external code, frames, objects,
@@ -50,8 +50,7 @@ The assembled bootstrap creates one `window.agentWorkflow` controller using
 `web/shell.html` element IDs; `catalogDocument` is `catalog_document` above.
 Options are `initialWorkflow`, `followHash` and optional `referenceHTML`.
 `referenceHTML` is a pristine offline document captured before DOM rendering,
-used by the download action. W3 must provide a reference-mode document for a live
-page. It must never substitute the live page's current DOM.
+used by the download action. Live assembly provides a reference-mode document for a live page. It must never substitute the live page's current DOM.
 
 The controller has these methods and properties:
 

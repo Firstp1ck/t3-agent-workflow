@@ -85,3 +85,9 @@ secrets/
 !/t3-workflow-monitor/adapters/
 !/t3-workflow-monitor/adapters/**
 !/t3-workflow-monitor/schemas/live-state-v2.md
+
+# Private activation writer and portable setup documentation.
+!/t3-workflow-monitor/configuration.py
+!/t3-workflow-monitor/cli.py
+!/t3-workflow-monitor/schemas/configuration-v1.md
+!/docs/agent-setup.md

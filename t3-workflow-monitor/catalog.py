@@ -603,7 +603,7 @@ class Catalog:
                 if workflow["id"] == workflow_id:
                     return copy.deepcopy(workflow)
         _fail(
-            "missing-target", "workflowRef", "workflow/version is not enabled or active"
+            "missing-target", "workflowRef", "workflow/version is not enabled or active: " + reference
         )
 
     def validate_bindings(self, bindings):

@@ -43,6 +43,7 @@ from adapters import t3
 from assemble import assemble_page, catalog_document, page_policy
 from catalog import Catalog, load_pack
 from evidence import EvidenceResolver, MAX_AGENT_BYTES, agent_identity
+from configuration import ConfigurationStore, default_config_path, source_paths
 
 API_SCHEMA_VERSION = 2
 MAX_JSON_BODY = 16 * 1024 * 1024
@@ -58,7 +59,7 @@ DEFAULT_PORT = 8876
 DEFAULT_USERDATA = Path.home() / ".t3" / "userdata"
 
 def fixed_catalog() -> Catalog:
-    """Bundled fallback only. W4 supplies an explicitly loaded activated Catalog."""
+    """Bundled fallback for library callers; main loads validated configuration."""
     pack = load_pack(Path(__file__).resolve().parent / "examples/firstpick/pack.json").pack
     return Catalog([pack], {pack["id"]: pack["version"]})
 
@@ -627,7 +628,9 @@ def restrict_filesystem_writes() -> int:
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Read-only T3 live workflow companion (127.0.0.1 only).")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="TCP port on 127.0.0.1 (default 8876)")
-    parser.add_argument("--userdata", type=Path, default=DEFAULT_USERDATA,
+    parser.add_argument("--config", type=Path, default=None, help="private configuration pointer, default XDG user config")
+    parser.add_argument("--source", default=None, help="explicit registered source ID, default selected source")
+    parser.add_argument("--userdata", type=Path, default=None,
                         help="T3 userdata directory for theme and version (default ~/.t3/userdata)")
     parser.add_argument("--database", type=Path, default=None,
                         help="statev2.sqlite path (default <userdata>/statev2.sqlite)")
@@ -637,6 +640,10 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     args = parser.parse_args(argv)
     if not 0 <= args.port <= 65535:
         parser.error("--port must be between 0 and 65535")
+    args.userdata_explicit = args.userdata is not None
+    args.database_explicit = args.database is not None
+    if args.userdata is None:
+        args.userdata = DEFAULT_USERDATA
     if args.database is None:
         args.database = args.userdata / "statev2.sqlite"
     return args
@@ -654,11 +661,15 @@ def main(argv: list[str] | None = None) -> int:
               file=sys.stderr)
         return 1
     try:
-        catalog = fixed_catalog()
-        page = assemble_page(catalog, None, mode="live")
-        sampler = StateSampler(args.database, args.userdata, catalog=catalog)
+        loaded = ConfigurationStore(args.config or default_config_path()).load(allow_missing=args.config is None)
+        source_id, args.database, args.userdata = source_paths(
+            loaded, args.source, database=args.database if args.database_explicit else None,
+            userdata=args.userdata if args.userdata_explicit else None, default_userdata=DEFAULT_USERDATA)
+        page = assemble_page(loaded.catalog, None, mode="live")
+        sampler = StateSampler(args.database, args.userdata, catalog=loaded.catalog, source_id=source_id,
+                               source_bindings=loaded.source_bindings, project_bindings=loaded.project_bindings)
     except (ValueError, OSError):
-        print("t3-workflow-monitor: cannot load or assemble workflow catalog", file=sys.stderr)
+        print("t3-workflow-monitor: cannot load configuration or assemble workflow catalog; validate the selected config with cli.py", file=sys.stderr)
         return 1
     theme = ThemeCache(args.userdata)
     try:

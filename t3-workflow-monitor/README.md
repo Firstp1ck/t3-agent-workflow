@@ -1,6 +1,6 @@
 # T3 workflow monitor
 
-A local, read-only page that shows which T3 agents are running, which subagents they started, and where each one stands in the twelve reference workflows. It reads T3's own database and changes nothing.
+A local, read-only page that shows which T3 agents are running, which subagents they started, and where each one stands in a configured workflow. The full twelve-view Firstpick reference is bundled. It reads T3's own database and changes nothing.
 
 ## Start and stop
 
@@ -10,7 +10,7 @@ From this directory, run:
 ./start.sh
 ```
 
-Open <http://127.0.0.1:8876> in a browser or T3's Browser panel. Ctrl+C stops a foreground launch. The script installs no service or autostart, and the monitor writes no files. Stop any service instance before launching another process on the same port.
+Open <http://127.0.0.1:8876> in a browser or T3's Browser panel. Ctrl+C stops a foreground launch. The script installs no service or autostart, and the monitor writes no files. If another process owns the port, choose another port or arrange an authorized restart of the process you own.
 
 The monitor can start before T3 Code. It retries unavailable data while the page is open. Live activity requires a readable T3 database; closing T3 can make that data unavailable.
 
@@ -51,9 +51,48 @@ It needs Python 3 on Linux with Landlock ABI 3 or newer (kernel 6.2 or later wit
 
 ### Read-only boundary
 
-Before it opens the database, reads the theme or starts the HTTP server, the monitor asks the kernel through Landlock to deny every filesystem write for its own process: creating, writing, truncating, renaming, linking and removing files and directories. This needs no root and changes no system setting; the restriction ends with the process. If the kernel lacks Landlock ABI 3, or Landlock is disabled, the monitor prints why and exits with status 1 instead of running without the boundary.
+Before it reads configured snapshots, opens the database, reads the theme or starts the HTTP server, the monitor asks the kernel through Landlock to deny every filesystem write for its own process: creating, writing, truncating, renaming, linking and removing files and directories. This needs no root and changes no system setting; the restriction ends with the process. If the kernel lacks Landlock ABI 3, or Landlock is disabled, the monitor prints why and exits with status 1 instead of running without the boundary.
 
 SQLite is opened with `mode=ro` and `query_only`, so the monitor never creates a database or a `-wal`/`-shm` file. While T3 runs, the database's WAL files exist and the monitor reads them. When T3 has stopped and closed the database cleanly, those files are gone; SQLite then cannot open the WAL database read-only, and the page shows the T3 data as unavailable until T3 starts again. It never falls back to a writable or immutable open.
+
+## Custom workflows and recovery
+
+See the [agent setup guide](../docs/agent-setup.md) for fresh-clone commands and
+complete authoring, bindings, version pinning, reporting and migration guidance.
+The CLI commands are `validate`, `configure`, `configure --rollback`, `doctor`
+and `export`; serving remains `start.sh` or direct `monitor.py`.
+
+```bash
+python3 -B cli.py validate --pack examples/minimal/pack.json
+python3 -B cli.py configure --pack examples/minimal/pack.json --use-suggestions lab-notes
+python3 -B cli.py doctor --smoke
+python3 -B cli.py export --select lab-notes@1.0.0 --workflow lab-notes/publish-note --output lab-note.html
+python3 -B cli.py configure --rollback
+```
+
+The default pointer is `$XDG_CONFIG_HOME/t3-agent-workflow/config.json`, or
+`~/.config/t3-agent-workflow/config.json`. CLI `--config PATH` comes before its
+command; `./start.sh --config PATH` selects the same configuration at startup.
+`--source ID` selects one registered source. Local source paths remain private.
+A missing default keeps Firstpick working. Existing invalid configuration fails
+closed. Activation and rollback require a restart of the server you own to take
+effect; neither command restarts services. API v2 tabs need a reload after a
+server upgrade.
+
+Activated normalized snapshots, instructions and generations are immutable.
+The permanent version/digest registry survives rollback and disable. Rollback
+restores the previous effective configuration and never edits agent policies.
+Read the [private format and recovery contract](schemas/configuration-v1.md)
+before diagnosing a corrupt store. Configure validates both the offline page and
+the full escaped live page, including its embedded offline document.
+
+Doctor separates configuration, connection, Linux read-only protection,
+structured-plan observation and marker observation. `doctor --smoke` uses a
+disposable database and ephemeral server, never port 8876 or real userdata.
+`doctor --source-check` deliberately samples the selected source through Landlock
+and emits only aggregate statuses/counts. Unknown live capability stays unknown
+after a passing fixture. Configuration writes are tested on Linux with POSIX
+locking; validation and reference export remain portable stdlib operations.
 
 ## Scope
 
@@ -68,7 +107,7 @@ SQLite is opened with `mode=ro` and `query_only`, so the monitor never creates a
 
 ## Version compatibility
 
-This reads T3's internal database schema, which has no stability promise. It was built against T3 server `0.1.12-nightly.20261121.5038` with `thread-projections` schema version 2. If a later T3 changes those tables, the page shows "Unsupported T3 database schema" instead of guessing. The page itself checks for `schemaVersion: 1` from `/api/state` and treats anything else as unavailable.
+This reads T3's internal database schema, which has no stability promise. It was built against T3 server `0.1.12-nightly.20261121.5038` with `thread-projections` schema version 2. If a later T3 changes those tables, the page shows "Unsupported T3 database schema" instead of guessing. The page itself checks for `schemaVersion: 2` from `/api/state` and treats anything else as unavailable.
 
 ## Reading the page
 
@@ -80,7 +119,7 @@ The colored dot next to an agent is T3's lifecycle status for its current turn. 
 
 The workflow cards are separate. A card turns green (recorded complete), yellow (recorded active) or red (recorded blocked or failed) only when the agent's current plan contains a marker for that step. Every other card stays neutral. When no marker exists, the position is "Unknown workflow position" and the page does not invent a start or finish. Click the selected title for runtime status, activity, blocking reason, provider, model, task plan and evidence. Click a card for the step's guidance, copy actions and its recorded state.
 
-A child without a role marker uses the Delegate workflow; a root uses the Main agent workflow. A delegated thread whose parent is archived or deleted appears as its own root while it is active, with the Delegate role.
+With the enabled bundled defaults, an unmarked child uses the Delegate reference and a root uses the Main agent reference. Explicit source/project bindings can replace or disable them. A child whose parent is archived or deleted retains child binding semantics even when shown as a root. Workflows are selected by markers or bindings, never inferred runtime roles.
 
 The connection dot in the header reads Live, Stale or Unavailable. When the server or database stops answering after a good sample, the page keeps the last records, marks them stale with the time of that sample, and recovers on its own. With no good sample yet, it stays Unavailable. A hidden tab stops polling and resumes with one request when it is shown again.
 
@@ -91,14 +130,15 @@ On phones up to 760 px wide, the Agents screen shows a full-width list with Work
 Agents report their position by putting one marker in a structured plan step (the plan tool the provider exposes, not chat text):
 
 ```
-[workflow:<role>/<node>] step text
+[workflow:<pack>/<workflow>/<node>] step text
+[workflow:<pack>@<version>/<workflow>/<node>] optionally pinned step
 ```
 
-The step's own status sets the color: `completed` is green, `inProgress`, `in_progress`, `running` or `active` is yellow, `blocked` or `failed` is red, and `pending` stays neutral. Use one role per run. A step with two markers or an unknown role or node is ignored. A node recorded with two different statuses anywhere in the plan, including `pending` next to `completed`, stays neutral.
+The step's own status sets the color: `completed` is green, `inProgress`, `in_progress`, `running` or `active` is yellow, `blocked` or `failed` is red, and `pending` stays neutral. Use one workflow target per run. Malformed markers, multiple targets, two markers in one step, or unavailable versions suppress default selection. An unknown node is diagnosed and stays neutral while other known nodes can still report evidence. A node recorded with two different statuses anywhere in the plan, including `pending` next to `completed`, stays neutral.
 
 The monitor shows only the current run of each thread: the newest active run that is not queued, or otherwise the newest valid run. A queued follow-up cannot hide a turn that is still running; after that turn ends, the newer queued run owns the displayed evidence. Markers therefore have to be in the plan of the turn that is running now. Write the full plan again at the start of every turn, including the turn a delegated child or a wakeup starts, and update it as steps change.
 
-Roles: `main`, `worker`, `reviewer`, `researcher`, `scout`, `designer`, `tester`, `oracle`, `general-purpose`, `Explore`, `delegate`, `web-fetch`.
+Legacy Firstpick aliases remain supported through `[workflow:<role>/<node>]`. They are `main`, `worker`, `reviewer`, `researcher`, `scout`, `designer`, `tester`, `oracle`, `general-purpose`, `Explore`, `delegate`, `web-fetch`.
 
 Main agent nodes: `start`, `step-1` to `step-8`, `authorization`, `ask`, `direct`, `child`, `passed`, `review-needed`, `review-brief`, `review-first`, `review-findings`, `review-fixes-needed`, `review-fix`, `review-recheck`, `review-clear`, `review-blocked`, `done`.
 
@@ -131,20 +171,22 @@ Reviewer plan:
 [workflow:reviewer/role-gate] Decide whether the evidence holds        blocked
 ```
 
-These markers are a convention for your own agent instructions. This project does not install them anywhere.
+These markers are a convention for your own agent instructions. The CLI generates a deterministic reporting file and prints its path; it never installs that file into your policies. Each run needs the full structured plan, one entry per node, updated in place on retries. Copy these reporting instructions and the assigned workflow into each child brief. Provider plan-tool names and capabilities can be unknown.
 
 ## Checks
 
 ```
 python3 -B -m unittest discover -s tests -v   # backend, real SQLite fixtures and the Landlock CLI
-python3 -B tests/verify_ui.py                 # page, headless Chromium with scripted API responses
+python3 -B tests/verify_ui.py                 # 35 assembled-live browser fixtures
+python3 -B tests/verify_standalone_ui.py      # 43 offline reference browser fixtures
+python3 -B tests/verify_configured_ui.py      # CLI -> Landlock/SQLite/HTTP -> browser
 ```
 
 The test runner itself is never restricted; the Landlock tests start the monitor in child processes against a live WAL database and a closed one, and confirm that writes fail and no file changes. `verify_ui.py` needs the `chromium` binary and the Python `websockets` package. It exits 2 when either is missing. It never reads T3 data. If Chromium fails to start because the profile path is too long for its socket, run it with a short `TMPDIR`.
 
 ## Known edge cases
 
-The final review left four limitations for a later change: an unpaired Unicode surrogate in a visible plan can break state responses; inconsistent cross-parent delegation records can hide a valid label; large databases depend on T3’s child-thread index; and a stale active run row can outrank a newer finished row. None was present in the reviewer’s live samples. These are documented limits, not fixed behavior.
+The adapter depends on T3's internal projection schema and indexes. Inconsistent cross-parent delegation records can hide a valid label, and a stale active run row can outrank a newer finished row. Runtime-role inference is unsupported. Unknown plan and marker capability is reported honestly; fixtures do not establish live provider support.
 
 ## Private Tailscale access
 

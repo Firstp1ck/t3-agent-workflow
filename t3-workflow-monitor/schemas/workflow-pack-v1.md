@@ -34,7 +34,7 @@ The schema's `$id` names this version; it is not a network dependency.
   remain absent. This module does not merge precedence or activate suggestions.
 - `validate_source_id(value)` accepts only `[a-z][a-z0-9-]{0,31}`. Opaque runtime
   IDs, legacy marker aliases, progress and source/project configuration belong to
-  later workstreams.
+  the evidence and configuration modules.
 
 ## Ordered content and references
 
@@ -80,8 +80,8 @@ obvious private/loopback IPs, single-label/localhost/local hosts and `.ts.net`
 names. This is a sharing heuristic, not a guarantee that every hostname is public.
 
 Suggested root/child bindings are `null`, a same-snapshot workflow ID, or
-`pack[@version]/workflow`. They are inert data until W4 selects and copies them
-into effective local configuration. Catalog validation still checks their targets.
+`pack[@version]/workflow`. They are inert data until `cli.py configure --use-suggestions PACK` selects and
+copies them into effective local configuration. Catalog validation still checks their targets.
 
 ## Rich blocks
 
