@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 1,
+  "id": "lab-notes",
+  "version": "1.0.0",
+  "title": "Publish a lab note",
+  "suggestedBindings": {
+    "rootDefault": "publish-note",
+    "childDefault": null
+  },
+  "workflows": [
+    {
+      "id": "publish-note",
+      "title": "Publish one reproducible note",
+      "description": "Draft, check and publish a bounded observation.",
+      "entryNode": "draft",
+      "starterBrief": "Record one observation, its method and source data. Publish after an independent reproducibility check.",
+      "guides": {
+        "write": {
+          "title": "Write the observation",
+          "takeaway": "Separate observation from interpretation.",
+          "checks": [
+            "Record the method and units.",
+            "Include the source data."
+          ],
+          "output": "A reproducible note.",
+          "prompt": "Write the observation and mark uncertainties."
+        },
+        "check": {
+          "title": "Check reproducibility",
+          "takeaway": "Separate observation from interpretation.",
+          "checks": [
+            "Record the method and units.",
+            "Include the source data."
+          ],
+          "output": "A reproducible note.",
+          "prompt": "Check reproducibility and mark uncertainties."
+        },
+        "publish": {
+          "title": "Publish the checked note",
+          "takeaway": "Separate observation from interpretation.",
+          "checks": [
+            "Record the method and units.",
+            "Include the source data."
+          ],
+          "output": "A reproducible note.",
+          "prompt": "Publish the checked note and mark uncertainties."
+        }
+      },
+      "nodes": [
+        {
+          "id": "draft",
+          "kind": "step",
+          "label": "Draft observation",
+          "guideId": "write"
+        },
+        {
+          "id": "check",
+          "kind": "decision",
+          "label": "Reproducible?",
+          "guideId": "check"
+        },
+        {
+          "id": "publish",
+          "kind": "end",
+          "label": "Archive note",
+          "guideId": "publish"
+        }
+      ],
+      "edges": [
+        {
+          "from": "draft",
+          "to": "check"
+        },
+        {
+          "from": "check",
+          "to": "draft",
+          "label": "Correct",
+          "route": "side-left"
+        },
+        {
+          "from": "check",
+          "to": "publish",
+          "label": "Yes"
+        }
+      ],
+      "checklistSections": [
+        {
+          "id": "note",
+          "title": "Reproducible note",
+          "guideIds": [
+            "write",
+            "check",
+            "publish"
+          ]
+        }
+      ]
+    }
+  ]
+}

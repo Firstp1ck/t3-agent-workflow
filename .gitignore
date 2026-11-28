@@ -23,6 +23,36 @@
 !/t3-workflow-monitor/tests/test_*.py
 !/t3-workflow-monitor/tests/verify_*.py
 
+# Workflow-pack definitions and isolated JSON fixtures.
+!/t3-workflow-monitor/catalog.py
+!/t3-workflow-monitor/requirements-schema-dev.txt
+!/t3-workflow-monitor/schemas/
+/t3-workflow-monitor/schemas/*
+!/t3-workflow-monitor/schemas/workflow-pack.schema.json
+!/t3-workflow-monitor/schemas/workflow-pack-v1.md
+!/t3-workflow-monitor/examples/
+/t3-workflow-monitor/examples/*
+!/t3-workflow-monitor/examples/firstpick/
+/t3-workflow-monitor/examples/firstpick/*
+!/t3-workflow-monitor/examples/firstpick/pack.json
+!/t3-workflow-monitor/examples/minimal/
+/t3-workflow-monitor/examples/minimal/*
+!/t3-workflow-monitor/examples/minimal/pack.json
+!/t3-workflow-monitor/tests/packs/
+/t3-workflow-monitor/tests/packs/*
+!/t3-workflow-monitor/tests/packs/accepted/
+/t3-workflow-monitor/tests/packs/accepted/*
+!/t3-workflow-monitor/tests/packs/accepted/*.json
+!/t3-workflow-monitor/tests/packs/rejected-structure/
+/t3-workflow-monitor/tests/packs/rejected-structure/*
+!/t3-workflow-monitor/tests/packs/rejected-structure/*.json
+!/t3-workflow-monitor/tests/packs/rejected-semantic/
+/t3-workflow-monitor/tests/packs/rejected-semantic/*
+!/t3-workflow-monitor/tests/packs/rejected-semantic/*.json
+!/t3-workflow-monitor/tools/
+/t3-workflow-monitor/tools/*
+!/t3-workflow-monitor/tools/extract_firstpick.py
+
 # Active project plans remain visible; completed plans stay local.
 !/plans/
 /plans/*

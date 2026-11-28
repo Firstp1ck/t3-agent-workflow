@@ -1,0 +1,355 @@
+{
+  "schemaVersion": 1.0,
+  "id": "field-lab",
+  "version": "2.1.0",
+  "title": "Research with a prototype",
+  "workflows": [
+    {
+      "id": "delivery",
+      "title": "Investigate a measurement",
+      "description": "Triage fans out to research, a prototype and documentation. Join before review; retry the prototype if review requests changes.",
+      "entryNode": "triage",
+      "starterBrief": "Investigate the measurement. Delegate research, compare the prototype and document the result.",
+      "guides": {
+        "guide": {
+          "title": "Rich guide",
+          "takeaway": "Separate observation from interpretation.",
+          "checks": [
+            "Record the method and units.",
+            "Include the source data."
+          ],
+          "output": "A reproducible note.",
+          "prompt": "Rich guide and mark uncertainties.",
+          "displayLabel": "A",
+          "details": [
+            {
+              "type": "paragraph",
+              "runs": [
+                {
+                  "type": "text",
+                  "text": "Plain \ud83d\ude00 "
+                },
+                {
+                  "type": "emphasis",
+                  "text": "important "
+                },
+                {
+                  "type": "code",
+                  "text": "x < y"
+                },
+                {
+                  "type": "reference",
+                  "text": "Source",
+                  "refId": "source"
+                }
+              ]
+            },
+            {
+              "type": "code",
+              "text": "example\nnext line"
+            },
+            {
+              "type": "list",
+              "ordered": true,
+              "items": [
+                {
+                  "blocks": [
+                    {
+                      "type": "list",
+                      "items": [
+                        {
+                          "blocks": [
+                            {
+                              "type": "paragraph",
+                              "runs": [
+                                {
+                                  "type": "text",
+                                  "text": "third level"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "routes",
+              "items": [
+                {
+                  "label": "Research",
+                  "blocks": [
+                    {
+                      "type": "paragraph",
+                      "runs": [
+                        {
+                          "type": "text",
+                          "text": "Check primary sources."
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "choices",
+              "items": [
+                {
+                  "label": "Proceed",
+                  "blocks": []
+                }
+              ]
+            },
+            {
+              "type": "references",
+              "title": "Sources",
+              "refIds": [
+                "source"
+              ]
+            }
+          ]
+        }
+      },
+      "nodes": [
+        {
+          "id": "triage",
+          "kind": "branch",
+          "label": "Triage the observation",
+          "guideId": "guide",
+          "phase": "evidence",
+          "layout": {
+            "rank": 1.0,
+            "column": 0.25
+          }
+        },
+        {
+          "id": "research",
+          "kind": "step",
+          "label": "Research the independent primary-source measurement method",
+          "delegation": {
+            "referenceIds": [
+              "research-child"
+            ]
+          }
+        },
+        {
+          "id": "prototype",
+          "kind": "step",
+          "label": "Prototype the measurement"
+        },
+        {
+          "id": "docs",
+          "kind": "step",
+          "label": "Document assumptions"
+        },
+        {
+          "id": "join",
+          "kind": "step",
+          "label": "Compare the three results"
+        },
+        {
+          "id": "review",
+          "kind": "decision",
+          "label": "Independent review passed?"
+        },
+        {
+          "id": "delivery",
+          "kind": "end",
+          "label": "Deliver evidence"
+        }
+      ],
+      "edges": [
+        {
+          "from": "triage",
+          "to": "research"
+        },
+        {
+          "from": "triage",
+          "to": "prototype"
+        },
+        {
+          "from": "triage",
+          "to": "docs"
+        },
+        {
+          "from": "research",
+          "to": "join",
+          "route": "merge"
+        },
+        {
+          "from": "prototype",
+          "to": "join",
+          "route": "merge"
+        },
+        {
+          "from": "docs",
+          "to": "join",
+          "route": "merge"
+        },
+        {
+          "from": "join",
+          "to": "review"
+        },
+        {
+          "from": "review",
+          "to": "prototype",
+          "label": "Retry",
+          "route": "side-right"
+        },
+        {
+          "from": "review",
+          "to": "delivery",
+          "label": "Pass"
+        }
+      ],
+      "references": [
+        {
+          "id": "research-child",
+          "kind": "workflow",
+          "workflowId": "investigation",
+          "label": "Research child"
+        },
+        {
+          "id": "source",
+          "kind": "external",
+          "label": "Primary source",
+          "url": "https://example.org/research?q=1#method",
+          "description": "Public evidence"
+        }
+      ],
+      "phases": [
+        {
+          "id": "evidence",
+          "label": "Evidence",
+          "color": "verify"
+        }
+      ],
+      "panels": [
+        {
+          "id": "notes",
+          "title": "Notes",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "runs": [
+                {
+                  "type": "text",
+                  "text": "Plain \ud83d\ude00 "
+                },
+                {
+                  "type": "emphasis",
+                  "text": "important "
+                },
+                {
+                  "type": "code",
+                  "text": "x < y"
+                },
+                {
+                  "type": "reference",
+                  "text": "Source",
+                  "refId": "source"
+                }
+              ]
+            },
+            {
+              "type": "code",
+              "text": "example\nnext line"
+            },
+            {
+              "type": "list",
+              "ordered": true,
+              "items": [
+                {
+                  "blocks": [
+                    {
+                      "type": "list",
+                      "items": [
+                        {
+                          "blocks": [
+                            {
+                              "type": "paragraph",
+                              "runs": [
+                                {
+                                  "type": "text",
+                                  "text": "third level"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "routes",
+              "items": [
+                {
+                  "label": "Research",
+                  "blocks": [
+                    {
+                      "type": "paragraph",
+                      "runs": [
+                        {
+                          "type": "text",
+                          "text": "Check primary sources."
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "choices",
+              "items": [
+                {
+                  "label": "Proceed",
+                  "blocks": []
+                }
+              ]
+            },
+            {
+              "type": "references",
+              "title": "Sources",
+              "refIds": [
+                "source"
+              ]
+            }
+          ]
+        }
+      ],
+      "checklistSections": [
+        {
+          "id": "steps",
+          "title": "Checklist",
+          "introduction": "Check the evidence first.",
+          "guideIds": [
+            "guide"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "investigation",
+      "title": "Research assignment",
+      "entryNode": "investigate",
+      "starterBrief": "Return primary-source evidence for the assigned measurement.",
+      "guides": {},
+      "nodes": [
+        {
+          "id": "investigate",
+          "kind": "step",
+          "label": "Investigate and return evidence"
+        }
+      ],
+      "edges": []
+    }
+  ]
+}
