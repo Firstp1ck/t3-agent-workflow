@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import copy
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -259,8 +258,6 @@ def main(argv=None):
                 effective, snapshots, registry, warnings = _prepare(args, old)
                 report = store.publish(old, effective, snapshots, registry)
                 report["warnings"] = warnings
-        loaded = store.load()
-        report["instructions"] = str(store.artifact("instructions", hashlib.sha256(loaded.instructions).hexdigest()))
         report["restartRequired"] = bool(report["changed"])
         print(json.dumps(report, sort_keys=True))
         return 0

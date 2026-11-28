@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import copy
+from contextlib import contextmanager, redirect_stdout
+import io
 import json
 import os
 from pathlib import Path
@@ -81,6 +83,45 @@ class ConfigurationTests(unittest.TestCase):
             self.assertIn(promise, text)
         self.assertIn('[workflow:field-lab/delivery/prototype]', text)
         self.assertNotIn(str(self.folder), text)
+
+    def test_cli_instruction_path_belongs_to_reported_generation_after_another_writer(self):
+        for operation in ('configure', 'no-op', 'rollback'):
+            with self.subTest(operation=operation):
+                self.store = ConfigurationStore(self.folder / operation / 'config.json')
+                if operation != 'configure':
+                    self.activate()
+                if operation == 'rollback':
+                    newer = example(); newer['version'] = '2.1.1'
+                    self.activate(newer)
+                draft = self.folder / 'draft.json'
+                draft.write_bytes(canonical_bytes(example()))
+                arguments = ['--config', str(self.store.path), 'configure']
+                if operation == 'configure':
+                    arguments.extend(['--pack', str(draft)])
+                elif operation == 'rollback':
+                    arguments.append('--rollback')
+                original_lock = ConfigurationStore.lock
+
+                @contextmanager
+                def second_writer_after_unlock(store):
+                    with original_lock(store):
+                        yield
+                    # A legal second publication occurs before CLI response assembly.
+                    with original_lock(store):
+                        old = store.load()
+                        newer = example(); newer['version'] = '2.1.2'
+                        effective, snapshots, registry, _ = prepare(old, [newer])
+                        store.publish(old, effective, snapshots, registry)
+
+                output = io.StringIO()
+                with patch.object(ConfigurationStore, 'lock', second_writer_after_unlock), redirect_stdout(output):
+                    self.assertEqual(cli.main(arguments), 0)
+                report = json.loads(output.getvalue())
+                generation = json.loads(self.store.artifact('generations', report['generation']).read_bytes())
+                self.assertNotEqual(self.store.load().generation, report['generation'])
+                expected = self.store.artifact('instructions', generation['instructions'])
+                self.assertEqual(Path(report['instructions']), expected)
+                self.assertEqual(digest(expected.read_bytes()), generation['instructions'])
 
     def test_first_activation_can_rollback_to_bundled_effective_state(self):
         self.activate()

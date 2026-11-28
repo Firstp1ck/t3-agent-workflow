@@ -3,7 +3,7 @@
 `cli.py` owns writes. `ConfigurationStore.load()` and the monitor are read-only.
 The server loads a fixed generation after Landlock and before database opens or
 HTTP threads. Only an absent default pointer allows the bundled Firstpick
-fallback. An explicit missing pointer or any corrupt existing state fails closed.
+fallback. Loading an existing configuration from an explicitly selected missing pointer, or any corrupt existing state, fails closed. Draft `validate --pack`, `--pin` or `--settings` may target a missing pointer to check a proposed first setup without writing it; `configure` may create that destination.
 
 For pointer `/private/config.json`, the store is `/private/config.json.d/`.
 All writers sharing `/private/` contend on `.t3-workflow.lock` using nonblocking
@@ -120,7 +120,7 @@ No automatic corruption fallback, garbage collection or history migration exists
 Future config schema changes must provide an explicit migration.
 
 `configuration_diff` supplies an exact private CLI summary of added/removed
-versions, new ledger entries and effective-field before/after values. Doctor
+versions, new ledger entries and effective-field before/after values. The publication result includes its own immutable instruction path, including for no-op setup and rollback. The CLI does not reload the mutable pointer after releasing the lock to construct that result. Doctor
 never emits this private summary. CLI `--config` precedes the command name;
 `monitor.py --config` is a startup flag and takes precedence over the XDG default.
 

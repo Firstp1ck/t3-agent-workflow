@@ -358,8 +358,9 @@ class ConfigurationStore:
         """
         catalog = validate_effective(effective, snapshots)
         instructions = reporting_instructions(catalog)
+        instruction_path = str(self.artifact("instructions", digest(instructions)))
         if old.generation is not None and old.effective == effective and old.registry == registry:
-            return {"changed": False, "generation": old.generation, "warnings": [], "changes": configuration_diff(old, effective, registry)}
+            return {"changed": False, "generation": old.generation, "instructions": instruction_path, "warnings": [], "changes": configuration_diff(old, effective, registry)}
         if len(registry) > MAX_REGISTRY:
             raise ConfigurationError("version registry exceeds 4096 identities")
         # Validate the complete permanent ledger, including inactive snapshots.
@@ -392,7 +393,7 @@ class ConfigurationStore:
         checkpoint("before-publish")
         self._atomic(self.path, canonical_bytes({"schemaVersion": 1, "generation": identity}))
         checkpoint("after-publish")
-        return {"changed": True, "generation": identity, "warnings": [], "changes": configuration_diff(old, effective, registry)}
+        return {"changed": True, "generation": identity, "instructions": instruction_path, "warnings": [], "changes": configuration_diff(old, effective, registry)}
 
     def rollback(self, *, checkpoint=lambda _: None):
         with self.lock():
