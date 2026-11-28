@@ -1,0 +1,1342 @@
+{
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32,
+      "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])",
+      "allOf": [
+        {
+          "pattern": "^(?:[a-z][a-z0-9-]{0,31})$(?![\\s\\S])"
+        }
+      ]
+    },
+    "version": {
+      "type": "string",
+      "minLength": 5,
+      "maxLength": 17,
+      "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])",
+      "allOf": [
+        {
+          "pattern": "^(?:(?:0|[1-9][0-9]{0,4})\\.(?:0|[1-9][0-9]{0,4})\\.(?:0|[1-9][0-9]{0,4}))$(?![\\s\\S])"
+        }
+      ]
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 16384,
+      "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])"
+    },
+    "workflows": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/workflow"
+      },
+      "maxItems": 32,
+      "minItems": 1
+    },
+    "suggestedBindings": {
+      "$ref": "#/$defs/bindings"
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "id",
+    "version",
+    "title",
+    "workflows"
+  ],
+  "additionalProperties": false,
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://firstp1ck.github.io/t3-agent-workflow/schemas/workflow-pack-v1.schema.json",
+  "title": "Workflow pack, version 1",
+  "$comment": "Structure only. catalog.py also enforces UTF-8 byte budgets, unique JSON keys, graph reachability and reference/catalog semantics. No network schema loading is required.",
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32,
+      "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])",
+      "allOf": [
+        {
+          "pattern": "^(?:[a-z][a-z0-9-]{0,31})$(?![\\s\\S])"
+        }
+      ]
+    },
+    "version": {
+      "type": "string",
+      "minLength": 5,
+      "maxLength": 17,
+      "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])",
+      "allOf": [
+        {
+          "pattern": "^(?:(?:0|[1-9][0-9]{0,4})\\.(?:0|[1-9][0-9]{0,4})\\.(?:0|[1-9][0-9]{0,4}))$(?![\\s\\S])"
+        }
+      ]
+    },
+    "bindings": {
+      "type": "object",
+      "properties": {
+        "rootDefault": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 83,
+              "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])",
+              "allOf": [
+                {
+                  "pattern": "^(?:(?:[a-z][a-z0-9-]{0,31}(?:@(?:0|[1-9][0-9]{0,4})\\.(?:0|[1-9][0-9]{0,4})\\.(?:0|[1-9][0-9]{0,4}))?/)?[a-z][a-z0-9-]{0,31})$(?![\\s\\S])"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "childDefault": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 83,
+              "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])",
+              "allOf": [
+                {
+                  "pattern": "^(?:(?:[a-z][a-z0-9-]{0,31}(?:@(?:0|[1-9][0-9]{0,4})\\.(?:0|[1-9][0-9]{0,4})\\.(?:0|[1-9][0-9]{0,4}))?/)?[a-z][a-z0-9-]{0,31})$(?![\\s\\S])"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "run": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "text",
+                "emphasis",
+                "code"
+              ]
+            },
+            "text": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 16384,
+              "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])"
+            }
+          },
+          "required": [
+            "type",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "reference"
+              ]
+            },
+            "refId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])",
+              "allOf": [
+                {
+                  "pattern": "^(?:[a-z][a-z0-9-]{0,31})$(?![\\s\\S])"
+                }
+              ]
+            },
+            "text": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 16384,
+              "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])"
+            }
+          },
+          "required": [
+            "type",
+            "refId",
+            "text"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "block3": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "paragraph"
+              ]
+            },
+            "runs": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/run"
+              },
+              "maxItems": 256,
+              "minItems": 1
+            },
+            "tone": {
+              "type": "string",
+              "enum": [
+                "normal",
+                "source"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "runs"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "code"
+              ]
+            },
+            "text": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 16384,
+              "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])"
+            }
+          },
+          "required": [
+            "type",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "references"
+              ]
+            },
+            "refIds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32,
+                "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])",
+                "allOf": [
+                  {
+                    "pattern": "^(?:[a-z][a-z0-9-]{0,31})$(?![\\s\\S])"
+                  }
+                ]
+              },
+              "maxItems": 128,
+              "minItems": 1
+            },
+            "title": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 16384,
+              "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])"
+            }
+          },
+          "required": [
+            "type",
+            "refIds"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "list"
+              ]
+            },
+            "ordered": {
+              "type": "boolean"
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "blocks": {
+                    "type": "array",
+                    "maxItems": 0
+                  }
+                },
+                "required": [
+                  "blocks"
+                ],
+                "additionalProperties": false
+              },
+              "maxItems": 128,
+              "minItems": 1
+            }
+          },
+          "required": [
+            "type",
+            "items"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "routes",
+                "choices"
+              ]
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512,
+                    "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])"
+                  },
+                  "blocks": {
+                    "type": "array",
+                    "maxItems": 0
+                  }
+                },
+                "required": [
+                  "label",
+                  "blocks"
+                ],
+                "additionalProperties": false
+              },
+              "maxItems": 128,
+              "minItems": 1
+            }
+          },
+          "required": [
+            "type",
+            "items"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "block2": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "paragraph"
+              ]
+            },
+            "runs": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/run"
+              },
+              "maxItems": 256,
+              "minItems": 1
+            },
+            "tone": {
+              "type": "string",
+              "enum": [
+                "normal",
+                "source"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "runs"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "code"
+              ]
+            },
+            "text": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 16384,
+              "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])"
+            }
+          },
+          "required": [
+            "type",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "references"
+              ]
+            },
+            "refIds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32,
+                "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])",
+                "allOf": [
+                  {
+                    "pattern": "^(?:[a-z][a-z0-9-]{0,31})$(?![\\s\\S])"
+                  }
+                ]
+              },
+              "maxItems": 128,
+              "minItems": 1
+            },
+            "title": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 16384,
+              "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])"
+            }
+          },
+          "required": [
+            "type",
+            "refIds"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "list"
+              ]
+            },
+            "ordered": {
+              "type": "boolean"
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "blocks": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/block3"
+                    },
+                    "maxItems": 128,
+                    "minItems": 0
+                  }
+                },
+                "required": [
+                  "blocks"
+                ],
+                "additionalProperties": false
+              },
+              "maxItems": 128,
+              "minItems": 1
+            }
+          },
+          "required": [
+            "type",
+            "items"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "routes",
+                "choices"
+              ]
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512,
+                    "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])"
+                  },
+                  "blocks": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/block3"
+                    },
+                    "maxItems": 128,
+                    "minItems": 0
+                  }
+                },
+                "required": [
+                  "label",
+                  "blocks"
+                ],
+                "additionalProperties": false
+              },
+              "maxItems": 128,
+              "minItems": 1
+            }
+          },
+          "required": [
+            "type",
+            "items"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "block1": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "paragraph"
+              ]
+            },
+            "runs": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/run"
+              },
+              "maxItems": 256,
+              "minItems": 1
+            },
+            "tone": {
+              "type": "string",
+              "enum": [
+                "normal",
+                "source"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "runs"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "code"
+              ]
+            },
+            "text": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 16384,
+              "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])"
+            }
+          },
+          "required": [
+            "type",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "references"
+              ]
+            },
+            "refIds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32,
+                "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])",
+                "allOf": [
+                  {
+                    "pattern": "^(?:[a-z][a-z0-9-]{0,31})$(?![\\s\\S])"
+                  }
+                ]
+              },
+              "maxItems": 128,
+              "minItems": 1
+            },
+            "title": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 16384,
+              "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])"
+            }
+          },
+          "required": [
+            "type",
+            "refIds"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "list"
+              ]
+            },
+            "ordered": {
+              "type": "boolean"
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "blocks": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/block2"
+                    },
+                    "maxItems": 128,
+                    "minItems": 0
+                  }
+                },
+                "required": [
+                  "blocks"
+                ],
+                "additionalProperties": false
+              },
+              "maxItems": 128,
+              "minItems": 1
+            }
+          },
+          "required": [
+            "type",
+            "items"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "routes",
+                "choices"
+              ]
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512,
+                    "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])"
+                  },
+                  "blocks": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/block2"
+                    },
+                    "maxItems": 128,
+                    "minItems": 0
+                  }
+                },
+                "required": [
+                  "label",
+                  "blocks"
+                ],
+                "additionalProperties": false
+              },
+              "maxItems": 128,
+              "minItems": 1
+            }
+          },
+          "required": [
+            "type",
+            "items"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "guide": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384,
+          "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])"
+        },
+        "takeaway": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384,
+          "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])"
+        },
+        "output": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384,
+          "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])"
+        },
+        "prompt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384,
+          "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])"
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 16384,
+            "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])"
+          },
+          "maxItems": 128,
+          "minItems": 0
+        },
+        "displayLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384,
+          "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])"
+        },
+        "details": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/block1"
+          },
+          "maxItems": 128,
+          "minItems": 0
+        }
+      },
+      "required": [
+        "title",
+        "takeaway",
+        "checks",
+        "output",
+        "prompt"
+      ],
+      "additionalProperties": false
+    },
+    "layout": {
+      "type": "object",
+      "properties": {
+        "rank": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1024
+        },
+        "column": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "node": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])",
+          "allOf": [
+            {
+              "pattern": "^(?:[a-z][a-z0-9-]{0,31})$(?![\\s\\S])"
+            }
+          ]
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "start",
+            "step",
+            "decision",
+            "branch",
+            "end"
+          ]
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])"
+        },
+        "caption": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 16384,
+          "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])"
+        },
+        "guideId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])",
+          "allOf": [
+            {
+              "pattern": "^(?:[a-z][a-z0-9-]{0,31})$(?![\\s\\S])"
+            }
+          ]
+        },
+        "phase": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])",
+          "allOf": [
+            {
+              "pattern": "^(?:[a-z][a-z0-9-]{0,31})$(?![\\s\\S])"
+            }
+          ]
+        },
+        "layout": {
+          "$ref": "#/$defs/layout"
+        },
+        "delegation": {
+          "type": "object",
+          "properties": {
+            "referenceIds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32,
+                "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])",
+                "allOf": [
+                  {
+                    "pattern": "^(?:[a-z][a-z0-9-]{0,31})$(?![\\s\\S])"
+                  }
+                ]
+              },
+              "maxItems": 32,
+              "minItems": 1
+            },
+            "instructions": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 16384,
+              "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])"
+            }
+          },
+          "required": [
+            "referenceIds"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "label"
+      ],
+      "additionalProperties": false
+    },
+    "edge": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])",
+          "allOf": [
+            {
+              "pattern": "^(?:[a-z][a-z0-9-]{0,31})$(?![\\s\\S])"
+            }
+          ]
+        },
+        "to": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])",
+          "allOf": [
+            {
+              "pattern": "^(?:[a-z][a-z0-9-]{0,31})$(?![\\s\\S])"
+            }
+          ]
+        },
+        "label": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 16384,
+          "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])"
+        },
+        "compactLabel": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 16384,
+          "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])"
+        },
+        "route": {
+          "type": "string",
+          "enum": [
+            "direct",
+            "side-left",
+            "side-right",
+            "merge"
+          ]
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ],
+      "additionalProperties": false
+    },
+    "reference": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])",
+              "allOf": [
+                {
+                  "pattern": "^(?:[a-z][a-z0-9-]{0,31})$(?![\\s\\S])"
+                }
+              ]
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])"
+            },
+            "description": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 16384,
+              "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])"
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "external"
+              ]
+            },
+            "url": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048,
+              "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])",
+              "allOf": [
+                {
+                  "pattern": "^(?:https://[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?(?::(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))?(?:[/?#][^\\s\\\\\\x00-\\x1f\\x7f-\\x9f]*)?)$(?![\\s\\S])"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "kind",
+            "label",
+            "url"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])",
+              "allOf": [
+                {
+                  "pattern": "^(?:[a-z][a-z0-9-]{0,31})$(?![\\s\\S])"
+                }
+              ]
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])"
+            },
+            "description": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 16384,
+              "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])"
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "workflow"
+              ]
+            },
+            "packId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])",
+              "allOf": [
+                {
+                  "pattern": "^(?:[a-z][a-z0-9-]{0,31})$(?![\\s\\S])"
+                }
+              ]
+            },
+            "version": {
+              "type": "string",
+              "minLength": 5,
+              "maxLength": 17,
+              "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])",
+              "allOf": [
+                {
+                  "pattern": "^(?:(?:0|[1-9][0-9]{0,4})\\.(?:0|[1-9][0-9]{0,4})\\.(?:0|[1-9][0-9]{0,4}))$(?![\\s\\S])"
+                }
+              ]
+            },
+            "workflowId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])",
+              "allOf": [
+                {
+                  "pattern": "^(?:[a-z][a-z0-9-]{0,31})$(?![\\s\\S])"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "kind",
+            "label",
+            "workflowId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "phase": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])",
+          "allOf": [
+            {
+              "pattern": "^(?:[a-z][a-z0-9-]{0,31})$(?![\\s\\S])"
+            }
+          ]
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])"
+        },
+        "color": {
+          "type": "string",
+          "enum": [
+            "context",
+            "execute",
+            "verify",
+            "review",
+            "neutral"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "color"
+      ],
+      "additionalProperties": false
+    },
+    "panel": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])",
+          "allOf": [
+            {
+              "pattern": "^(?:[a-z][a-z0-9-]{0,31})$(?![\\s\\S])"
+            }
+          ]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])"
+        },
+        "blocks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/block1"
+          },
+          "maxItems": 128,
+          "minItems": 0
+        },
+        "placement": {
+          "type": "string",
+          "enum": [
+            "workflow",
+            "guidance",
+            "both"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "blocks"
+      ],
+      "additionalProperties": false
+    },
+    "section": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])",
+          "allOf": [
+            {
+              "pattern": "^(?:[a-z][a-z0-9-]{0,31})$(?![\\s\\S])"
+            }
+          ]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])"
+        },
+        "introduction": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 16384,
+          "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])"
+        },
+        "guideIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32,
+            "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])",
+            "allOf": [
+              {
+                "pattern": "^(?:[a-z][a-z0-9-]{0,31})$(?![\\s\\S])"
+              }
+            ]
+          },
+          "maxItems": 256,
+          "minItems": 1
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "guideIds"
+      ],
+      "additionalProperties": false
+    },
+    "workflow": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])",
+          "allOf": [
+            {
+              "pattern": "^(?:[a-z][a-z0-9-]{0,31})$(?![\\s\\S])"
+            }
+          ]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384,
+          "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384,
+          "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])"
+        },
+        "entryNode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])",
+          "allOf": [
+            {
+              "pattern": "^(?:[a-z][a-z0-9-]{0,31})$(?![\\s\\S])"
+            }
+          ]
+        },
+        "starterBrief": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384,
+          "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])"
+        },
+        "guides": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32,
+            "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?![\\s\\S])",
+            "allOf": [
+              {
+                "pattern": "^(?:[a-z][a-z0-9-]{0,31})$(?![\\s\\S])"
+              }
+            ]
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/guide"
+          },
+          "maxProperties": 256
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/node"
+          },
+          "maxItems": 256,
+          "minItems": 1
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/edge"
+          },
+          "maxItems": 1024,
+          "minItems": 0
+        },
+        "phases": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/phase"
+          },
+          "maxItems": 32,
+          "minItems": 0
+        },
+        "panels": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/panel"
+          },
+          "maxItems": 32,
+          "minItems": 0
+        },
+        "references": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/reference"
+          },
+          "maxItems": 256,
+          "minItems": 0
+        },
+        "checklistSections": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/section"
+          },
+          "maxItems": 32,
+          "minItems": 0
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "entryNode",
+        "starterBrief",
+        "guides",
+        "nodes",
+        "edges"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

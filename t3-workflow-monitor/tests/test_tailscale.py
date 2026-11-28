@@ -42,7 +42,7 @@ class TailscaleHttpTests(FixtureCase):
         index = self.dir / "index.html"
         index.write_text("<!doctype html><title>Private monitor</title>")
         self.server = m.MonitorServer(
-            0, m.StateSampler(self.fx.path, self.dir), m.ThemeCache(self.dir), index,
+            0, m.StateSampler(self.fx.path, self.dir), m.ThemeCache(self.dir),
             trusted_tailscale_origin=ORIGIN,
         )
         self.port = self.server.server_address[1]
@@ -62,7 +62,7 @@ class TailscaleHttpTests(FixtureCase):
             "GET", "/api/state", {"Origin": ORIGIN, "Sec-Fetch-Site": "same-origin"}, host=HOST,
         )
         self.assertEqual(status, 200)
-        self.assertEqual(json.loads(body)["agents"][0]["id"], "thread:root")
+        self.assertEqual(json.loads(body)["agents"][0]["id"], "t3-local:thread:root")
         self.assertNotIn("access-control-allow-origin", headers)
         self.assertEqual(self.request("GET", "/health")[0], 200)
 

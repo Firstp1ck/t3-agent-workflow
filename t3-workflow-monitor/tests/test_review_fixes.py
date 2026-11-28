@@ -28,7 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import monitor as m  # noqa: E402
-from test_monitor import SECRET, Fixture, FixtureCase, by_id, snapshot  # noqa: E402
+from test_monitor import current_node, workflow_id, SECRET, Fixture, FixtureCase, by_id, snapshot  # noqa: E402
 
 MONITOR_DIR = Path(__file__).resolve().parent.parent
 PROMPT = "PROMPT-SENTINEL-41c9 summarize the private plan"
@@ -46,10 +46,10 @@ class CurrentRunTests(FixtureCase):
         self.fx.run("r1", "root", 1, "completed")
         self.fx.plan("p1", "root", "r1", [("[workflow:main/done] Done", "completed")])
         self.fx.run("r2", "root", 2, "queued")
-        agent = by_id(snapshot(self.fx))["thread:root"]
+        agent = by_id(snapshot(self.fx))["t3-local:thread:root"]
         self.assertEqual(agent["runtimeStatus"], "queued")
         self.assertEqual(agent["status"], "ongoing")
-        self.assertEqual(agent["progress"], {})
+        self.assertEqual(agent["reportedProgress"], {})
         self.assertEqual(agent["taskPlan"], [])
 
     def test_running_turn_wins_over_a_deep_queue(self) -> None:
@@ -58,9 +58,9 @@ class CurrentRunTests(FixtureCase):
         self.fx.plan("p1", "root", "r1", [("[workflow:main/step-3] Work", "running")])
         for ordinal in range(2, 8):
             self.fx.run(f"q{ordinal}", "root", ordinal, "queued")
-        agent = by_id(snapshot(self.fx))["thread:root"]
+        agent = by_id(snapshot(self.fx))["t3-local:thread:root"]
         self.assertEqual(agent["runtimeStatus"], "running")
-        self.assertEqual(agent["progress"], {"step-3": "ongoing"})
+        self.assertEqual(agent["reportedProgress"], {"step-3": "ongoing"})
         self.assertIn("follow-up queued", agent["activity"])
 
     def test_older_orphan_queued_run_does_not_reopen_a_newer_finished_turn(self) -> None:
@@ -68,11 +68,11 @@ class CurrentRunTests(FixtureCase):
         self.fx.run("r-old", "root", 1, "queued")
         self.fx.run("r-new", "root", 2, "completed")
         self.fx.plan("p", "root", "r-new", [("[workflow:main/done] Done", "completed")])
-        agent = by_id(snapshot(self.fx))["thread:root"]
+        agent = by_id(snapshot(self.fx))["t3-local:thread:root"]
         self.assertEqual(agent["status"], "finished")
         self.assertEqual(agent["runtimeStatus"], "completed")
         self.assertNotIn("queued", agent["activity"])
-        self.assertEqual(agent["progress"], {"done": "finished"})
+        self.assertEqual(agent["reportedProgress"], {"done": "finished"})
 
     def test_older_orphan_queued_run_does_not_mark_the_family_active(self) -> None:
         self.fx.thread("old")
@@ -89,7 +89,7 @@ class CurrentRunTests(FixtureCase):
         self.fx.run("r1", "root", 1, "waiting")
         self.fx.request("q-old", "root", "r1", "approval")
         self.fx.run("r2", "root", 2, "running")
-        agent = by_id(snapshot(self.fx))["thread:root"]
+        agent = by_id(snapshot(self.fx))["t3-local:thread:root"]
         self.assertEqual(agent["runtimeStatus"], "running")
         self.assertEqual(agent["status"], "ongoing")
         self.assertIsNone(agent["reason"])
@@ -108,8 +108,8 @@ class FamilyBudgetTests(FixtureCase):
         agents = by_id(snap)
         self.assertEqual(len(snap.agents), m.MAX_AGENTS)
         self.assertTrue(snap.truncated)
-        self.assertEqual(agents["thread:c000"]["status"], "ongoing")
-        self.assertEqual(agents["thread:root"]["status"], "ongoing")
+        self.assertEqual(agents["t3-local:thread:c000"]["status"], "ongoing")
+        self.assertEqual(agents["t3-local:thread:root"]["status"], "ongoing")
 
     def test_active_native_child_is_kept_at_the_cap(self) -> None:
         self.fx.thread("root")
@@ -122,8 +122,8 @@ class FamilyBudgetTests(FixtureCase):
         agents = by_id(snap)
         self.assertEqual(len(snap.agents), m.MAX_AGENTS)
         self.assertTrue(snap.truncated)
-        self.assertEqual(agents["subagent:native-live"]["status"], "ongoing")
-        self.assertEqual(agents["thread:root"]["status"], "ongoing")
+        self.assertEqual(agents["t3-local:subagent:native-live"]["status"], "ongoing")
+        self.assertEqual(agents["t3-local:thread:root"]["status"], "ongoing")
 
     def test_active_descendant_cut_by_the_budget_keeps_its_ancestors_working(self) -> None:
         self.fx.thread("old-root")
@@ -141,10 +141,10 @@ class FamilyBudgetTests(FixtureCase):
         snap = snapshot(self.fx)
         agents = by_id(snap)
         self.assertTrue(snap.truncated)
-        self.assertNotIn("thread:old-grand", agents)
-        self.assertEqual(agents["thread:old-child"]["status"], "ongoing")
-        self.assertIn("delegate is still active", agents["thread:old-child"]["activity"])
-        self.assertEqual(agents["thread:old-root"]["status"], "ongoing")
+        self.assertNotIn("t3-local:thread:old-grand", agents)
+        self.assertEqual(agents["t3-local:thread:old-child"]["status"], "ongoing")
+        self.assertIn("delegate is still active", agents["t3-local:thread:old-child"]["activity"])
+        self.assertEqual(agents["t3-local:thread:old-root"]["status"], "ongoing")
 
     def test_pending_root_is_prioritized_like_other_active_roots(self) -> None:
         self.fx.thread("pending-root")
@@ -153,8 +153,8 @@ class FamilyBudgetTests(FixtureCase):
             self.fx.thread(f"t{i:03d}")
             self.fx.run(f"r{i:03d}", f"t{i:03d}", 1, "completed")
         snap = snapshot(self.fx)
-        self.assertEqual(roots_of(snap)[0], "thread:pending-root")
-        self.assertEqual(by_id(snap)["thread:pending-root"]["status"], "ongoing")
+        self.assertEqual(roots_of(snap)[0], "t3-local:thread:pending-root")
+        self.assertEqual(by_id(snap)["t3-local:thread:pending-root"]["status"], "ongoing")
 
     def test_exact_agent_budget_omitting_another_root_is_partial(self) -> None:
         self.fx.thread("older")
@@ -163,7 +163,7 @@ class FamilyBudgetTests(FixtureCase):
             self.fx.thread(f"f{i:03d}", parent="full")
         snap = snapshot(self.fx)
         self.assertEqual(len(snap.agents), m.MAX_AGENTS)
-        self.assertNotIn("thread:older", by_id(snap))
+        self.assertNotIn("t3-local:thread:older", by_id(snap))
         self.assertTrue(snap.truncated)
 
     def test_family_that_fits_exactly_is_not_partial(self) -> None:
@@ -185,10 +185,10 @@ class SubagentLinkTests(FixtureCase):
         self.fx.subagent("s-old", "root", child="gone", status="running", updated="2026-11-27T00:00:00.000Z")
         self.fx.subagent("s-new", "root", child="gone", status="completed", updated="2026-11-27T02:00:00.000Z")
         snap = snapshot(self.fx)
-        children = [a for a in snap.agents if a["parentId"] == "thread:root"]
-        self.assertEqual([a["id"] for a in children], ["subagent:s-new"])
+        children = [a for a in snap.agents if a["parentId"] == "t3-local:thread:root"]
+        self.assertEqual([a["id"] for a in children], ["t3-local:subagent:s-new"])
         self.assertEqual(children[0]["status"], "finished")
-        self.assertEqual(by_id(snap)["thread:root"]["status"], "finished")
+        self.assertEqual(by_id(snap)["t3-local:thread:root"]["status"], "finished")
 
     def test_native_records_without_child_stay_independent(self) -> None:
         self.fx.thread("root")
@@ -196,7 +196,7 @@ class SubagentLinkTests(FixtureCase):
         self.fx.subagent("n1", "root", child=None, status="completed", origin="provider_native")
         self.fx.subagent("n2", "root", child=None, status="completed", origin="provider_native")
         ids = {a["id"] for a in snapshot(self.fx).agents}
-        self.assertTrue({"subagent:n1", "subagent:n2"} <= ids)
+        self.assertTrue({"t3-local:subagent:n1", "t3-local:subagent:n2"} <= ids)
 
     def test_record_naming_an_unrelated_thread_does_not_change_it(self) -> None:
         self.fx.thread("a")
@@ -206,10 +206,10 @@ class SubagentLinkTests(FixtureCase):
         self.fx.subagent("cross", "a", child="b", status="running")
         self.fx.subagent("self", "a", child="a", status="running")
         agents = by_id(snapshot(self.fx))
-        self.assertEqual(agents["thread:a"]["status"], "finished")
-        self.assertEqual(agents["thread:b"]["status"], "finished")
-        self.assertIsNone(agents["thread:b"]["parentId"])
-        self.assertNotIn("subagent:cross", agents)
+        self.assertEqual(agents["t3-local:thread:a"]["status"], "finished")
+        self.assertEqual(agents["t3-local:thread:b"]["status"], "finished")
+        self.assertIsNone(agents["t3-local:thread:b"]["parentId"])
+        self.assertNotIn("t3-local:subagent:cross", agents)
 
     def test_record_from_another_parent_does_not_merge_into_a_child(self) -> None:
         self.fx.thread("p1")
@@ -220,10 +220,10 @@ class SubagentLinkTests(FixtureCase):
         self.fx.run("rk", "kid", 1, "completed")
         self.fx.subagent("wrong-parent", "p2", child="kid", status="running", title="Wrong")
         agents = by_id(snapshot(self.fx))
-        self.assertEqual(agents["thread:kid"]["status"], "finished")
-        self.assertNotEqual(agents["thread:kid"]["title"], "Wrong")
-        self.assertEqual(agents["thread:p1"]["status"], "finished")
-        self.assertEqual(agents["thread:p2"]["status"], "finished")
+        self.assertEqual(agents["t3-local:thread:kid"]["status"], "finished")
+        self.assertNotEqual(agents["t3-local:thread:kid"]["title"], "Wrong")
+        self.assertEqual(agents["t3-local:thread:p1"]["status"], "finished")
+        self.assertEqual(agents["t3-local:thread:p2"]["status"], "finished")
 
     def test_active_orphan_of_an_archived_parent_heads_its_own_family(self) -> None:
         self.fx.thread("parent", archived=True)
@@ -232,12 +232,12 @@ class SubagentLinkTests(FixtureCase):
         self.fx.thread("orphan-kid", parent="orphan")
         snap = snapshot(self.fx)
         agents = by_id(snap)
-        orphan = agents["thread:orphan"]
+        orphan = agents["t3-local:thread:orphan"]
         self.assertIsNone(orphan["parentId"])
-        self.assertEqual(orphan["role"], "delegate")
+        self.assertEqual(workflow_id(orphan), "delegate")
         self.assertEqual(orphan["status"], "ongoing")
         self.assertEqual(orphan["title"], m.CHILD_TITLE)
-        self.assertEqual(agents["thread:orphan-kid"]["parentId"], "thread:orphan")
+        self.assertEqual(agents["t3-local:thread:orphan-kid"]["parentId"], "t3-local:thread:orphan")
         self.assertNotIn(PROMPT, json.dumps(snap.agents))
 
     def test_settled_orphan_stays_hidden_with_its_archived_parent(self) -> None:
@@ -254,7 +254,7 @@ class PendingRequestTests(FixtureCase):
         self.fx.thread("root")
         self.fx.run("r1", "root", 1, "running")
         self.fx.request("q-null", "root", None, "approval")
-        agent = by_id(snapshot(self.fx))["thread:root"]
+        agent = by_id(snapshot(self.fx))["t3-local:thread:root"]
         self.assertEqual(agent["status"], "ongoing")
         self.assertIsNone(agent["reason"])
 
@@ -267,7 +267,7 @@ class PendingRequestTests(FixtureCase):
             self.fx.request(f"stale{i}", "root", "r-old", "user_input")
         self.fx.run("r-now", "root", 2, "waiting")
         self.fx.request("q-now", "root", "r-now", "command")
-        agent = by_id(snapshot(self.fx))["thread:root"]
+        agent = by_id(snapshot(self.fx))["t3-local:thread:root"]
         self.assertEqual(agent["status"], "blocked")
         self.assertEqual(agent["reason"], "Waiting for approval")
 
@@ -281,8 +281,8 @@ class PendingRequestTests(FixtureCase):
             self.fx.request(f"q{i}", f"t{i}", f"r{i}", kind)
         agents = by_id(snapshot(self.fx))
         for i, (kind, reason) in enumerate(expected.items()):
-            self.assertEqual(agents[f"thread:t{i}"]["reason"], reason, kind)
-            self.assertEqual(agents[f"thread:t{i}"]["status"], "blocked", kind)
+            self.assertEqual(agents[f"t3-local:thread:t{i}"]["reason"], reason, kind)
+            self.assertEqual(agents[f"t3-local:thread:t{i}"]["status"], "blocked", kind)
 
 
 class MarkerEvidenceTests(FixtureCase):
@@ -292,43 +292,44 @@ class MarkerEvidenceTests(FixtureCase):
         self.fx.thread("root")
         self.fx.run("r1", "root", 1, "running")
         self.fx.plan("p1", "root", "r1", steps)
-        return by_id(snapshot(self.fx))["thread:root"]
+        return by_id(snapshot(self.fx))["t3-local:thread:root"]
 
     def test_pending_and_completed_for_one_node_stay_neutral(self) -> None:
         agent = self.plan_agent([("[workflow:main/step-1] a", "pending"), ("[workflow:main/step-1] a", "completed")])
-        self.assertEqual(agent["progress"], {})
+        self.assertEqual(agent["reportedProgress"], {})
 
     def test_unknown_status_conflicts_with_completed(self) -> None:
         agent = self.plan_agent([("[workflow:main/step-1] a", "completed"), ("[workflow:main/step-1] a", "mystery")])
-        self.assertEqual(agent["progress"], {})
+        self.assertEqual(agent["reportedProgress"], {})
 
     def test_conflict_beyond_the_display_cap_is_detected(self) -> None:
         filler = [(f"plain step {i}", "completed") for i in range(m.MAX_PLAN_STEPS - 1)]
         agent = self.plan_agent([("[workflow:main/done] Done", "completed"), *filler,
                                  ("[workflow:main/done] Done", "pending")])
-        self.assertNotIn("done", agent["progress"])
+        self.assertNotIn("done", agent["reportedProgress"])
         self.assertEqual(len(agent["taskPlan"]), m.MAX_PLAN_STEPS)
 
     def test_marker_in_step_26_counts_but_is_not_displayed(self) -> None:
         filler = [(f"plain step {i}", "completed") for i in range(m.MAX_PLAN_STEPS)]
         agent = self.plan_agent([*filler, ("[workflow:main/step-8] Ship", "running")])
-        self.assertEqual(agent["progress"], {"step-8": "ongoing"})
-        self.assertEqual(agent["currentNode"], "step-8")
+        self.assertEqual(agent["reportedProgress"], {"step-8": "ongoing"})
+        self.assertEqual(current_node(agent), "step-8")
         self.assertEqual(len(agent["taskPlan"]), m.MAX_PLAN_STEPS)
 
     def test_marker_after_long_step_text_is_seen(self) -> None:
         agent = self.plan_agent([("x" * 2000 + " [workflow:main/step-1] a", "completed"),
                                  ("[workflow:main/step-1] a", "running")])
-        self.assertEqual(agent["progress"], {})
+        self.assertEqual(agent["reportedProgress"], {})
 
     def test_oversized_newest_plan_gives_unknown_not_an_older_plan(self) -> None:
         self.fx.thread("root")
         self.fx.run("r1", "root", 1, "running")
         self.fx.plan("p-old", "root", "r1", [("[workflow:main/step-1] a", "completed")])
         self.fx.plan("p-big", "root", "r1", [("[workflow:main/step-2] " + "y" * m.MAX_PLAN_PAYLOAD_BYTES, "running")])
-        agent = by_id(snapshot(self.fx))["thread:root"]
-        self.assertEqual(agent["progress"], {})
-        self.assertEqual(agent["evidence"], "runtime only")
+        agent = by_id(snapshot(self.fx))["t3-local:thread:root"]
+        self.assertEqual(agent["reportedProgress"], {})
+        self.assertEqual(agent["workflow"]["resolution"], "none")
+        self.assertEqual(agent["diagnostics"], [{"code": "plan-unreadable"}])
 
 
 class TitlePrivacyTests(FixtureCase):
@@ -344,10 +345,10 @@ class TitlePrivacyTests(FixtureCase):
         self.fx.thread("unlinked", parent="root", title=PROMPT + " three")
         snap = snapshot(self.fx)
         agents = by_id(snap)
-        self.assertEqual(agents["thread:root"]["title"], "Root visible title")
-        self.assertEqual(agents["thread:kid"]["title"], m.CHILD_TITLE)
-        self.assertEqual(agents["thread:named"]["title"], "Explicit delegation title")
-        self.assertEqual(agents["thread:unlinked"]["title"], m.CHILD_TITLE)
+        self.assertEqual(agents["t3-local:thread:root"]["title"], "Root visible title")
+        self.assertEqual(agents["t3-local:thread:kid"]["title"], m.CHILD_TITLE)
+        self.assertEqual(agents["t3-local:thread:named"]["title"], "Explicit delegation title")
+        self.assertEqual(agents["t3-local:thread:unlinked"]["title"], m.CHILD_TITLE)
         self.assertNotIn("PROMPT-SENTINEL", json.dumps(snap.agents))
 
     def test_fork_titles_follow_known_lineage(self) -> None:
@@ -363,16 +364,16 @@ class TitlePrivacyTests(FixtureCase):
         self.fx.thread("fork-of-missing", parent="never-existed", relationship="fork", title=PROMPT + " fork 3")
         snap = snapshot(self.fx)
         agents = by_id(snap)
-        self.assertEqual(agents["thread:fork-of-root"]["title"], "Root visible title fork")
-        self.assertEqual(agents["thread:fork-of-fork"]["title"], "Second fork")
-        self.assertEqual(agents["thread:fork-of-gone-root"]["title"], "Archived root fork")
+        self.assertEqual(agents["t3-local:thread:fork-of-root"]["title"], "Root visible title fork")
+        self.assertEqual(agents["t3-local:thread:fork-of-fork"]["title"], "Second fork")
+        self.assertEqual(agents["t3-local:thread:fork-of-gone-root"]["title"], "Archived root fork")
         for tid in ("fork-of-kid", "fork-of-gone-kid", "fork-of-missing"):
-            self.assertEqual(agents[f"thread:{tid}"]["title"], m.FORK_TITLE, tid)
+            self.assertEqual(agents[f"t3-local:thread:{tid}"]["title"], m.FORK_TITLE, tid)
         self.assertNotIn("PROMPT-SENTINEL", json.dumps(snap.agents))
 
     def test_unreadable_lineage_does_not_expose_the_title(self) -> None:
         self.fx.thread("odd", title=PROMPT, payload=json.dumps({"lineage": {"relationshipToParent": {"x": 1}}}))
-        self.assertEqual(by_id(snapshot(self.fx))["thread:odd"]["title"], m.ROOT_TITLE)
+        self.assertEqual(by_id(snapshot(self.fx))["t3-local:thread:odd"]["title"], m.ROOT_TITLE)
 
 
 class TypedMetadataTests(FixtureCase):
@@ -392,8 +393,8 @@ class TypedMetadataTests(FixtureCase):
             (json.dumps({"title": nested, "model": nested}),))
         snap = snapshot(self.fx)
         agents = by_id(snap)
-        self.assertEqual(agents["thread:root"]["model"], "Unknown")
-        self.assertEqual(agents["thread:kid"]["title"], m.CHILD_TITLE)
+        self.assertEqual(agents["t3-local:thread:root"]["model"], "Unknown")
+        self.assertEqual(agents["t3-local:thread:kid"]["title"], m.CHILD_TITLE)
         self.assertNotIn(SECRET, json.dumps(snap.agents))
 
     def test_malformed_run_rows_are_skipped_with_a_partial_flag(self) -> None:
@@ -410,9 +411,9 @@ class TypedMetadataTests(FixtureCase):
         snap = snapshot(self.fx)
         agents = by_id(snap)
         self.assertTrue(snap.truncated)
-        self.assertEqual(agents["thread:good"]["status"], "ongoing")
-        self.assertEqual(agents["thread:mixed"]["runtimeStatus"], "completed")
-        self.assertEqual(agents["thread:blob"]["runtimeStatus"], "none")
+        self.assertEqual(agents["t3-local:thread:good"]["status"], "ongoing")
+        self.assertEqual(agents["t3-local:thread:mixed"]["runtimeStatus"], "completed")
+        self.assertEqual(agents["t3-local:thread:blob"]["runtimeStatus"], "none")
 
     def test_validators_reject_a_trailing_newline(self) -> None:
         self.assertIsNone(m.clean_timestamp("2026-11-27T01:00:00Z\n"))
@@ -486,7 +487,7 @@ def png_of_size(size: int) -> bytes:
 
 
 def frontend_constant(name: str) -> int:
-    text = (MONITOR_DIR / "index.html").read_text(encoding="utf-8")
+    text = (MONITOR_DIR / "web/live.js").read_text(encoding="utf-8")
     found = re.search(rf"const {name} = (\d+);", text)
     assert found, name
     return int(found.group(1))
@@ -515,7 +516,7 @@ class WireLimitTests(FixtureCase):
         wide = "\U0001d538"  # four UTF-8 bytes, one character
         def long_id(i: int) -> str:
             return f"{i:03d}" + wide * (m.MAX_ID - 3)
-        text = lambda n, i: f"[workflow:main/{sorted(m.MAIN_NODE_IDS)[i % 24]}] " + wide * n  # noqa: E731
+        text = lambda n, i: f"[workflow:main/step-{i % 8 + 1}] " + wide * n  # noqa: E731
         self.fx.db.execute("UPDATE projection_projects SET title = ?", (wide * 200,))
         root = long_id(0)
         self.fx.thread(root, title=wide * 500, model=wide * 300)
@@ -574,7 +575,7 @@ class DuplicateHeaderTests(FixtureCase):
         self.fx.commit()
         index = self.dir / "index.html"
         index.write_text("<!doctype html><title>Live</title>")
-        self.server = m.MonitorServer(0, m.StateSampler(self.fx.path, self.dir), m.ThemeCache(self.dir), index)
+        self.server = m.MonitorServer(0, m.StateSampler(self.fx.path, self.dir), m.ThemeCache(self.dir))
         self.port = self.server.server_address[1]
         self.thread = threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.05})
         self.thread.start()

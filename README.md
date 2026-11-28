@@ -28,7 +28,7 @@ The public guide uses a purple palette and CSS background. Live monitoring can d
 
 ## Live monitor
 
-Requires Python 3 on Linux with Landlock ABI 3 or newer. The server uses only the Python standard library.
+Requires Python 3.10 or newer on Linux with Landlock ABI 3 or newer. The server uses only the Python standard library.
 
 ```bash
 ./t3-workflow-monitor/start.sh
@@ -40,11 +40,35 @@ The monitor can start before T3 Code. It runs independently and retries unavaila
 
 The current adapter targets T3's V2 projection schema from `0.1.12-nightly.20261121.5038`. This is an internal schema, so later T3 versions may need an adapter update. See the documented limitations before relying on it.
 
-## Checks
+## Your own workflows
 
-Run the backend checks from the repository root:
+Create a JSON workflow pack and configure it without editing the application.
+The [agent setup guide](docs/agent-setup.md) includes a copyable agent request,
+fresh-clone commands, project bindings, reporting instructions, rollback and
+capability diagnosis. Firstpick remains a complete bundled example through the
+same renderer. Portable definitions and offline exports need only Python; live
+monitoring requires the supported T3 adapter and Linux read-only boundary.
 
 ```bash
+python3 -B t3-workflow-monitor/cli.py validate --pack t3-workflow-monitor/examples/minimal/pack.json
+python3 -B t3-workflow-monitor/cli.py configure --pack t3-workflow-monitor/examples/minimal/pack.json
+python3 -B t3-workflow-monitor/cli.py doctor --smoke
+```
+
+The configuration is private, with immutable activated versions and recoverable
+generations. A running server needs a checked restart to load a new generation.
+The fixture smoke check does not verify real provider plan/marker capabilities.
+Neither setup nor rollback edits agent policies, autostart or remote access.
+
+## Checks
+
+The runtime uses only the Python standard library. Backend checks also require
+the pinned schema-parity dependency in
+[t3-workflow-monitor/requirements-schema-dev.txt](t3-workflow-monitor/requirements-schema-dev.txt).
+Install it in your development virtual environment, then run from the repository root:
+
+```bash
+python3 -m pip install -r t3-workflow-monitor/requirements-schema-dev.txt
 python3 -B -m unittest discover -s t3-workflow-monitor/tests -v
 ```
 
@@ -53,6 +77,7 @@ Browser checks also require Chromium and the Python `websockets` package:
 ```bash
 python3 -B t3-workflow-monitor/tests/verify_ui.py
 python3 -B t3-workflow-monitor/tests/verify_standalone_ui.py
+python3 -B t3-workflow-monitor/tests/verify_configured_ui.py
 ```
 
 The tests use temporary SQLite databases and scripted API responses. They do not read real T3 sessions. Use your build-resource launcher when your environment requires one.

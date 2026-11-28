@@ -1,0 +1,125 @@
+{
+  "schemaVersion": 1,
+  "id": "Upper",
+  "version": "2.1.0",
+  "title": "Research with a prototype",
+  "workflows": [
+    {
+      "id": "delivery",
+      "title": "Investigate a measurement",
+      "description": "Triage fans out to research, a prototype and documentation. Join before review; retry the prototype if review requests changes.",
+      "entryNode": "triage",
+      "starterBrief": "Investigate the measurement. Delegate research, compare the prototype and document the result.",
+      "guides": {},
+      "nodes": [
+        {
+          "id": "triage",
+          "kind": "branch",
+          "label": "Triage the observation"
+        },
+        {
+          "id": "research",
+          "kind": "step",
+          "label": "Research the independent primary-source measurement method",
+          "delegation": {
+            "referenceIds": [
+              "research-child"
+            ]
+          }
+        },
+        {
+          "id": "prototype",
+          "kind": "step",
+          "label": "Prototype the measurement"
+        },
+        {
+          "id": "docs",
+          "kind": "step",
+          "label": "Document assumptions"
+        },
+        {
+          "id": "join",
+          "kind": "step",
+          "label": "Compare the three results"
+        },
+        {
+          "id": "review",
+          "kind": "decision",
+          "label": "Independent review passed?"
+        },
+        {
+          "id": "delivery",
+          "kind": "end",
+          "label": "Deliver evidence"
+        }
+      ],
+      "edges": [
+        {
+          "from": "triage",
+          "to": "research"
+        },
+        {
+          "from": "triage",
+          "to": "prototype"
+        },
+        {
+          "from": "triage",
+          "to": "docs"
+        },
+        {
+          "from": "research",
+          "to": "join",
+          "route": "merge"
+        },
+        {
+          "from": "prototype",
+          "to": "join",
+          "route": "merge"
+        },
+        {
+          "from": "docs",
+          "to": "join",
+          "route": "merge"
+        },
+        {
+          "from": "join",
+          "to": "review"
+        },
+        {
+          "from": "review",
+          "to": "prototype",
+          "label": "Retry",
+          "route": "side-right"
+        },
+        {
+          "from": "review",
+          "to": "delivery",
+          "label": "Pass"
+        }
+      ],
+      "references": [
+        {
+          "id": "research-child",
+          "kind": "workflow",
+          "workflowId": "investigation",
+          "label": "Research child"
+        }
+      ]
+    },
+    {
+      "id": "investigation",
+      "title": "Research assignment",
+      "entryNode": "investigate",
+      "starterBrief": "Return primary-source evidence for the assigned measurement.",
+      "guides": {},
+      "nodes": [
+        {
+          "id": "investigate",
+          "kind": "step",
+          "label": "Investigate and return evidence"
+        }
+      ],
+      "edges": []
+    }
+  ]
+}

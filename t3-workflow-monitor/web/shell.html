@@ -1,0 +1,57 @@
+<main id="agent-workflow" aria-label="Interactive workflow">
+  <header class="playbook-header"><h1>Agent workflows</h1></header>
+  <section class="workflow-library">
+    <details id="workflow-library-panel"><summary>Choose workflow</summary>
+      <nav class="workflow-navigation" id="workflow-navigation" aria-label="Choose workflow"></nav>
+    </details>
+  </section>
+  <section class="workflow-heading" aria-labelledby="active-workflow-title">
+    <h2 id="active-workflow-title"></h2>
+    <details class="workflow-options"><summary>Guide &amp; copy</summary><div>
+      <p id="active-workflow-description"></p>
+      <p class="source" id="workflow-origin"></p>
+      <div id="workflow-panels"></div>
+      <div class="action-bar" aria-label="Reuse the selected workflow">
+        <button class="panel-button primary-action" id="copy-workflow" type="button">Copy workflow</button>
+        <button class="panel-button" id="download-checklist" type="button">Download checklist</button>
+        <button class="panel-button" id="download-reference" type="button">Download reference</button>
+        <button class="panel-button" id="back-to-main" type="button" hidden>Back to first workflow</button>
+      </div>
+      <p class="copy-status" id="copy-status" role="status" aria-live="polite"></p>
+    </div></details>
+  </section>
+  <p class="empty-state" id="workflow-empty" role="status" hidden></p>
+  <div class="layout" id="workflow-layout">
+    <div class="diagram-viewport" id="diagram-viewport" tabindex="0" aria-label="Workflow diagram, scroll to explore">
+      <div class="diagram" id="workflow-diagram" role="group">
+        <svg class="connections" aria-hidden="true"><defs><marker id="workflow-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path class="arrow" d="M 0 0 L 8 4 L 0 8 Z"/></marker></defs><g class="edges"></g><g class="shapes"></g><g class="labels"></g></svg>
+      </div>
+    </div>
+    <section class="bubble" id="workflow-detail" role="dialog" aria-modal="false" aria-labelledby="detail-title" hidden>
+      <div class="eyebrow" id="detail-step"></div>
+      <div class="detail-heading"><h2 id="detail-title"></h2><button class="panel-button" id="close-detail" type="button" aria-label="Close node details">Close</button></div>
+      <div class="bubble-content" id="detail-content"></div>
+      <div class="bubble-hint" id="bubble-scroll-hint" hidden>Scroll for more details.</div>
+      <div class="bubble-actions" aria-label="Reuse this step">
+        <button class="panel-button" id="copy-step" type="button">Copy step</button>
+        <button class="panel-button" id="copy-step-prompt" type="button">Copy prompt</button>
+      </div>
+    </section>
+  </div>
+  <details class="reuse-kit" id="reuse-kit"><summary>Start a task with a reusable brief</summary><div>
+    <pre class="brief-preview" id="starter-brief"></pre>
+    <button class="panel-button" id="copy-starter-brief" type="button">Copy starter brief</button>
+  </div></details>
+  <p class="footer">Reference guidance does not change agent configuration. Follow current runtime instructions and the authorized task scope.</p>
+  <noscript>JavaScript is required for this interactive visualization.</noscript>
+  <dialog id="mobile-detail-sheet" aria-modal="true" aria-describedby="sheet-gesture-hint">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <span id="sheet-gesture-hint" class="visually-hidden">Swipe down from the handle or heading to close. You can also use Close or Escape.</span>
+  </dialog>
+  <dialog id="manual-copy" aria-labelledby="manual-copy-title">
+    <h2 id="manual-copy-title">Copy the selected text</h2>
+    <p>Clipboard access is unavailable here. Use Ctrl+C, Command+C, or your device's Copy action.</p>
+    <textarea class="manual-copy-text" id="manual-copy-text" readonly aria-label="Text ready to copy"></textarea>
+    <form method="dialog"><button class="panel-button" type="submit">Close</button></form>
+  </dialog>
+</main>
