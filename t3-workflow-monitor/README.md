@@ -47,7 +47,7 @@ For private Tailscale access, append `--tailscale-origin https://example-host.ex
 ./start.sh --verbose                         # log method, route and status per request
 ```
 
-It needs Python 3 on Linux with Landlock ABI 3 or newer (kernel 6.2 or later with Landlock enabled) and nothing else. `start.sh` runs Python with `-B`, so no bytecode cache appears next to the source.
+It needs Python 3.10 or newer on Linux with Landlock ABI 3 or newer (kernel 6.2 or later with Landlock enabled) and nothing else. `start.sh` runs Python with `-B`, so no bytecode cache appears next to the source.
 
 ### Read-only boundary
 
@@ -181,6 +181,8 @@ python3 -B tests/verify_ui.py                 # 35 assembled-live browser fixtur
 python3 -B tests/verify_standalone_ui.py      # 43 offline reference browser fixtures
 python3 -B tests/verify_configured_ui.py      # CLI -> Landlock/SQLite/HTTP -> browser
 ```
+
+Backend checks require the pinned development dependency in `requirements-schema-dev.txt` for JSON Schema parity; runtime serving and CLI commands do not. Install it in a development virtual environment with `python3 -m pip install -r requirements-schema-dev.txt`.
 
 The test runner itself is never restricted; the Landlock tests start the monitor in child processes against a live WAL database and a closed one, and confirm that writes fail and no file changes. `verify_ui.py` needs the `chromium` binary and the Python `websockets` package. It exits 2 when either is missing. It never reads T3 data. If Chromium fails to start because the profile path is too long for its socket, run it with a short `TMPDIR`.
 

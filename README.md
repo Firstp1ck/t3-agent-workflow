@@ -28,7 +28,7 @@ The public guide uses a purple palette and CSS background. Live monitoring can d
 
 ## Live monitor
 
-Requires Python 3 on Linux with Landlock ABI 3 or newer. The server uses only the Python standard library.
+Requires Python 3.10 or newer on Linux with Landlock ABI 3 or newer. The server uses only the Python standard library.
 
 ```bash
 ./t3-workflow-monitor/start.sh
@@ -62,9 +62,13 @@ Neither setup nor rollback edits agent policies, autostart or remote access.
 
 ## Checks
 
-Run the backend checks from the repository root:
+The runtime uses only the Python standard library. Backend checks also require
+the pinned schema-parity dependency in
+[t3-workflow-monitor/requirements-schema-dev.txt](t3-workflow-monitor/requirements-schema-dev.txt).
+Install it in your development virtual environment, then run from the repository root:
 
 ```bash
+python3 -m pip install -r t3-workflow-monitor/requirements-schema-dev.txt
 python3 -B -m unittest discover -s t3-workflow-monitor/tests -v
 ```
 
