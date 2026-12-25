@@ -1,6 +1,5 @@
 """Independent worked expectations at the actual SQLite/resolver/HTTP boundary."""
 import copy
-import hashlib
 import http.client
 import json
 from pathlib import Path
@@ -286,9 +285,6 @@ class MaximumWireTests(FixtureCase):
             print(f'W3 maximum wire={len(body)} mandatory={maximum} conservative-mandatory={len(m.wire_bytes(maximal))} envelope={len(m.wire_bytes(envelope))} record={max(len(m.wire_bytes(a)) for a in state["agents"])} previews={len(state["agents"][-1]["taskPlan"])}',flush=True)
         finally:
             server.shutdown();server.server_close();thread.join(5)
-
-    def test_legacy_file_provenance_is_untouched(self):
-        self.assertEqual(hashlib.sha256((APP/'index.html').read_bytes()).hexdigest(),'aec989e6eae62bd0e6194e1662b64015d040fe94689ce0a2878f8e5695b2d367')
 
 
 if __name__=='__main__':unittest.main()

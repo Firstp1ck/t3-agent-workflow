@@ -24,7 +24,6 @@
 !/t3-workflow-monitor/README.md
 !/t3-workflow-monitor/start.sh
 !/t3-workflow-monitor/monitor.py
-!/t3-workflow-monitor/index.html
 !/t3-workflow-monitor/t3-workflow-monitor.service.example
 !/t3-workflow-monitor/tests/
 /t3-workflow-monitor/tests/*
@@ -62,7 +61,6 @@
 !/t3-workflow-monitor/tests/packs/rejected-semantic/*.json
 !/t3-workflow-monitor/tools/
 /t3-workflow-monitor/tools/*
-!/t3-workflow-monitor/tools/extract_firstpick.py
 !/t3-workflow-monitor/tools/export_comparison.py
 !/t3-workflow-monitor/tools/capture_screenshots.py
 
@@ -84,13 +82,11 @@ credentials.json
 service-account.json
 secrets/
 
-# Shared renderer sources and independent historical preservation oracles.
+# Shared renderer sources.
 !/t3-workflow-monitor/web/
 !/t3-workflow-monitor/web/**
 !/t3-workflow-monitor/assemble.py
 !/t3-workflow-monitor/export_reference.py
-!/t3-workflow-monitor/tests/packs/oracles/
-!/t3-workflow-monitor/tests/packs/oracles/**
 !/t3-workflow-monitor/schemas/reference-renderer-v1.md
 
 # Current-run observations and strict evidence resolution.
