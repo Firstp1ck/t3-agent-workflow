@@ -6,9 +6,7 @@ optional source-health and per-agent provenance fields; see
 marker resolution contract below remain unchanged.
 
 W3 advances the existing `/api/state` atomically with its in-memory assembled
-consumer. There is no v1 route or compatibility response. The retained
-`index.html` is read only by an already-running old process; new servers never
-read it. Startup flags, `/`, `/index.html`, `/api/theme`, `/health`, loopback
+consumer. There is no v1 route or compatibility response. Startup flags, `/`, `/index.html`, `/api/theme`, `/health`, loopback
 binding, exact Host/Origin/Tailscale policy and service entrypoints are unchanged.
 
 ## Fixed process inputs
